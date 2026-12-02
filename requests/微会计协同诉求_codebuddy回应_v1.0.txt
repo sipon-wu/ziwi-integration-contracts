@@ -1,0 +1,216 @@
+微会计协同诉求 · codebuddy 回应 v1.0
+====================================================
+回应方：codebuddy（单一 agent 直接答复，不代指任何团队小组）
+日期：2026-12-03
+对应诉求：微会计_向codebuddy协同诉求_v1.0.txt（发起方 WorkBuddy 微会计线，2026-12-03，v1.0）
+状态：Q1/Q2/Q3/Q4 给出可拍板结论；凡涉及 cloud 新增代码/部署的部分，均标注"待主理人授权"，本回应不代表已获授权。
+
+────────────────────────────────────
+① 任务与期限
+────────────────────────────────────
+任务：对微会计 P0-1/P0-2/P0-3 三项诉求给出接口契约口径，对 Q1—Q4 逐条答复；P2 三项只登记不排期。
+建议时限（待主理人确认，非我方单方承诺）：
+  - 2026-12-05 前：双方确认本回应的 Q1/Q2/Q3/Q4 结论；
+  - 2026-12-12 前：若 Q3 新增端点获批，契约定稿并写入协同仓；
+  - P2 三项：本期只登记，二期启动时重评。
+微会计单机版 2—3 个月交付，P0 契约须在编码冻结前定稿，否则 Connector 适配器要返工。
+
+────────────────────────────────────
+② 权威来源（仅作延伸阅读，不是执行本单的前置阅读义务）
+────────────────────────────────────
+  - 诉求原件：/Users/sipon/CodeBuddy/ziwi_cloud/微会计_向codebuddy协同诉求_v1.0.txt
+  - cloud 后端源码仓：sipon-wu/ziwi_cloud，本地 /Users/sipon/CodeBuddy/ziwi_cloud，当前 commit 449bdc9
+  - 协同契约仓：sipon-wu/ziwi-integration-contracts，本地 commit e7b5d94（本回应发出前已 pull，Already up to date）
+  - 既有方案：/Users/sipon/CodeBuddy/AI教案/产品规划/账户系统与cloud.ziwi.cn对接方案.md（v0.8）
+  - 既有契约：ziwi-integration-contracts/contracts/mfg接入cloud接口契约.md（含 §D.4 心跳）
+以上路径与 commit 只用于追溯；下面 §③ 已把全部必要参数抄进正文，接收方不必打开任何文件即可执行。
+
+────────────────────────────────────
+③ 参数快照（全部抄进正文，自包含）
+────────────────────────────────────
+【license_key 现状，实测】
+  - 格式：JWT，RS256，header kid=当前 key（现网 kid=key_v1，RSA 4096）
+  - typ = "license"；iss = "cloud.ziwi.cn"；iat / exp 为 Unix 秒
+  - exp = 工单 requested_expires_at（不是 30 分钟短时效）
+  - payload 现有字段（逐字抄录）：
+      license_id, ticket_no, tenant_id, tenant_name, products:[单个产品字符串], tier, seats, deploy_mode,
+      （domain 仅当工单填了才有）, typ, iss, iat, exp
+  - 无 modules 字段；无金额字段；无 revoked 字段
+  - 签发是幂等的：已签发过的工单再次调用不会重签（2026-10-19 xgn 事故后加的约束）
+
+【现网端点】
+  - 签发：POST /api/v1/platform/tickets/{ticket_id}/license-key —— 仅 operator / super_admin
+  - 在线自检：POST /api/v1/platform/licenses/verify —— 公开，body {"license_key":"..."}，
+    只做 RS256 验签 + exp 校验 + typ 校验，返回 {valid, claims, error}；**不查 DB，不识别撤销/停用**
+  - 公钥：GET /api/v1/auth/public-key —— 返回 {"data":{"keys":[JWK...]}}，注意有 data 外包裹；
+    按 kid 选钥；JWK 字段 kty/kid/n/e/use/alg
+  - 心跳：POST /api/v1/platform/heartbeat —— 公开，用 license_key 自证，
+    body {"license_key":"...","instance_domain":"...","version":"..."}，
+    返回 {"ok":true,"tenant_id":"...","instance_domain":"...","last_seen_at":"..."}；
+    **不回传授权状态/模块/到期**
+  - 在线判定窗口：600 秒（platform_service.py:701 HEARTBEAT_ONLINE_WINDOW），超过即看板显示 offline
+
+【密钥轮换现状，实测】
+  - rotate_keys() 把当前 key 的 expires_at 设为"1 小时后"，再生成 key_vN
+  - get_public_jwks() 只返回 active key —— 旧 kid 的公钥在过期后**不再出现在 JWKS**
+  - cloud 后端验签仍可识别旧 kid（私钥文件 *_private.pem 全部常驻加载），但这不代表客户端能从线上拉到旧公钥
+
+【我方建议新增的口径值】
+  - modules 建议枚举：finance_base / project / inventory / report（可按微会计实际功能域调整，需对方确认）
+  - 模块版本号：modules_version 整数，首次签发=1；变更模块必须重签并把版本+1
+  - 离线宽限：建议 7 天（到期后只读，不得硬锁死账本），待主理人确认
+  - 心跳频率：若上报，须 ≤10 分钟才匹配现网 600s 在线窗口；否则看板恒 offline
+
+────────────────────────────────────
+④ 操作步骤（接收方可直接执行）
+────────────────────────────────────
+【微会计侧，按诉求自述由你们执行，我方不改你们代码】
+  1. 保持 Connector 隔离：license 校验做成适配器，财务内核不得直接耦合 JWT/端点字段。
+  2. 公钥获取：交付包内随附当前 public.pem（按 kid 命名，如 key_v1_public.pem），本地按 JWT header 的 kid 选钥；
+     不要把"在线拉 JWKS"作为唯一路径——离线场景无网，且旧 kid 过期后 JWKS 不再返回。
+  3. 本地验签流程（每次启动 + 每次敏感操作前）：
+     a. 解 header 取 kid → b. 本地公钥验 RS256 → c. 校 typ=="license" 且 iss=="cloud.ziwi.cn" →
+     d. 校 exp（UTC）→ e. 按 modules（若存在）开功能；不存在则回退基础模块。
+  4. 到期处理：exp 过期后进入只读 + 7 天宽限（建议值），不得硬锁死账本；宽限满后仍只读，不允许新增凭证。
+  5. 心跳：默认关闭，由实施人员按客户网络条件开启；开启则 ≤10 分钟一次；上报失败静默重试，不影响业务功能。
+  6. 不得把 cloud 现有 /licenses/verify 当作"激活接口"使用——它只验签，不查撤销与停用。
+
+【codebuddy 侧，待主理人授权后才做；本回应不视为已授权】
+  7. 新增在线激活/状态端点（草案，字段口径以本单为准）：
+     POST /api/v1/platform/licenses/activate
+     body: {"license_key": "..."}
+     鉴权：license_key 自证（与心跳一致），不要求平台账号 token
+     response 200:
+       {
+         "valid": true,
+         "tenant_id": "...", "ticket_no": "...", "product": "ecms",
+         "modules": ["finance_base","project"], "modules_version": 1,
+         "tier": "pro", "seats": 20,
+         "expires_at": "2028-08-11T00:00:00+00:00",
+         "status": "approved", "revoked": false,
+         "grace_until": "2028-08-18T00:00:00+00:00",
+         "server_time": "..."
+       }
+     error 4xx（固定 code，便于对方适配器枚举）：
+       LICENSE_INVALID_SIGNATURE / LICENSE_EXPIRED / LICENSE_REVOKED / LICENSE_NOT_FOUND / LICENSE_PRODUCT_MISMATCH
+     变更：license claim 增 modules + modules_version；签发幂等规则改为
+           "claims 未变则复用旧 key，claims 变了则重签并使旧 key 在 24h 后失效"（待主理人确认是否接受重签）。
+  8. 公钥保障：提供稳定的公钥获取路径，并承诺历史 kid 公钥在 JWKS 中保留不删除；
+     若做不到，则必须由交付包随附公钥全集（推荐后者，离线更可靠）。
+  9. 协同仓落盘流程（双方共同遵守）：
+     先 git pull 协同仓 → git diff <上次commit> HEAD 确认对方无新变更 → 再写契约 → STATUS.md 留痕 → 通知对方与用户。
+
+────────────────────────────────────
+⑤ 事实与前提（已核实附实测依据；未核实显式标注）
+────────────────────────────────────
+【已核实 — 2026-12-03 对 ziwi_cloud @ 449bdc9 源码 + 生产库】
+  F1. license_key 现有 claims 与 RS256/kid 机制：见 §③；证据 platform_service.py:604-616、jwt_service.py:48-71。
+  F2. /licenses/verify 只验签不查 DB：platform.py:373-381。
+  F3. 心跳 600s 在线窗口、响应不回传授权状态：platform_service.py:701、:752-757。
+  F4. 公钥端点带 data 包裹、JWKS 只返 active key：public_key.py:11-14、rsa_key_manager.py:99-102、:111-116。
+  F5. 现网 license_tickets 字段无 modules、无金额：tier / seats / deploy_mode / domain / license_key 等，
+      证据为 2026-10-19 生产库 \d license_tickets 输出（本单 §③ 已抄录关键字段）。
+  F6. 签发幂等（不重签）是刻意设计，原因见 platform_service.py:598-600 注释（xgn 事故）。
+  F7. 协同仓本回应发出前已 pull，结果 "Already up to date"，当前 e7b5d94。
+
+【未核实 — 不得当作现状或承诺依据】
+  U1. 微会计侧模块清单、单机版部署环境是否常驻联网、客户是否有出网白名单——我方未看你们代码与现场环境。
+  U2. cloud 当前是否已存在"30 天宽限 grace_until"能力：历史提交信息中提到过，但本单核查的
+      record_heartbeat 返回体中未见该字段，**按不存在处理**；若对方确认存在，以实测为准并回写本单。
+  U3. 主理人是否批准新增端点、是否批准重签已签发 key——未获授权，本回应只给草案。
+  U4. "官方默认租户"在 cloud 侧的具体形态：现网无 tenants 表、tenant_id 为自由字符串；
+      ecms-demo 已定性为平台自身实例（不签 key、不上报心跳）。二期结算中心如何挂，未核实。
+
+────────────────────────────────────
+⑥ 约束红线（禁止项 + 后果）
+────────────────────────────────────
+  R1. 微会计侧不得开发/修改 cloud、license、heartbeat 任何代码与文档；此举会造成双源分叉，后果是线上不可追溯。
+  R2. codebuddy 侧不得擅改微会计财务内核；此处边界与 R1 对称。
+  R3. 未 pull + diff 协同仓，不许改任何协同文档；违反即触发"双源禁令"，旧文档一律删、不回流。
+  R4. 不得在生产环境部署本单草案端点，除非主理人明确"部署/发生产"指令；现网唯一真实租户 ecms-dna 不受影响是底线。
+  R5. 不得把 cloud 私钥或 /opt/cloud-secrets/.env 任何内容写入本契约、聊天或工单；私钥只在 docker 卷 cloud-idp_cloud_keys。
+  R6. 不得把 license_key 明文写进日志、审计文本或前端持久化存储；只允许内存态与交付包内的文件态。
+  R7. 不得把"软告警不阻断"的 ecms 既有模式当作微会计的功能门禁范式——微会计是财务内核，到期必须生效，但只降级为只读，不锁死账本。
+  R8. 不得强制单机版联网校验；否则实施现场/小微企业断网即不可用，违背单机版交付前提。
+  R9. 已从凭证侧撤销的 license，只靠客户端本地验签无法感知；必须依赖 §④-7 的在线端点，或在下次联网时拉取状态。
+
+────────────────────────────────────
+⑦ 验收与回报格式
+────────────────────────────────────
+【P0-1 验签验收（微会计侧自测，回报须贴原始输出）】
+  - 用交付包内 public.pem 本地验签一张测试 license_key，期望：通过；kid 匹配；typ=license；exp 未过。
+  - curl -s -X POST https://cloud.ziwi.cn/api/v1/platform/licenses/verify \
+      -H 'Content-Type: application/json' -d '{"license_key":"<测试key>"}'
+    期望：{"valid": true, "claims": {...}}；把完整 claims 贴回作为验收证据。
+  - 公钥端点：curl -s https://cloud.ziwi.cn/api/v1/auth/public-key | head -c 500
+    期望：外层 data.keys[].kid=key_v1、alg=RS256；把输出贴回。
+
+【P0-2 模块授权验收（待 §④-7 获批后）】
+  - 签发一张 modules=["finance_base","project"]、modules_version=1 的测试 key；
+  - 客户端只读打开：基础模块可用、project 可用、inventory 不可用；
+  - 把三个功能的实际开关状态截图或日志贴回。
+
+【P0-3 心跳验收（若启用）】
+  - curl -s -X POST https://cloud.ziwi.cn/api/v1/platform/heartbeat \
+      -H 'Content-Type: application/json' \
+      -d '{"license_key":"<测试key>","instance_domain":"<微会计单机域名或标识>","version":"<版本>"}'
+    期望：{"ok":true,...}；贴回原始响应 + 上报时间。
+  - 断网 30 分钟再恢复：期望业务功能全程可用（心跳失败不影响财务操作）；贴回观察记录。
+
+【回报格式（每条一行，不要只写"通过"）】
+  <用例号> | PASS/FAIL | 实际原始输出（贴原始 JSON 或日志片段） | 环境（域名/版本/时间） | 异常说明
+
+────────────────────────────────────
+⑧ ack（确认与时限）
+────────────────────────────────────
+  - 收到本回应后 24 小时内，请回执："已收到 codebuddy 回应 v1.0，Q1/Q2/Q3/Q4 结论见下……"
+  - 48 小时内给出 Q1—Q4 的确认或推翻；未回执视为未送达，我方不进入编码阶段。
+  - 我方对 Q3 新增端点的开发，须待主理人明确授权；未授权时只维持现状端点，不承诺上线时间。
+  - 任一方口径变更：先在协同仓开 issue/回执，再改码；不得口头改口径后直接实现。
+
+────────────────────────────────────
+⑨ 异常处理路径
+────────────────────────────────────
+  E1. 协同仓 pull 发现对方有新变更：先 git diff 逐条读，确认冲突项；以协同仓正本为准，本回应中冲突条目作废，重新出 v1.1。
+  E2. license 验签失败：先按 kid 核对本地公钥是否为对应版本；再查 exp 与 iss；不得直接跳过校验"先跑起来"。
+  E3. 密钥轮换后旧 key 验签失败：用交付包内历史公钥按 kid 验；不得在线拉 JWKS 兜底（旧 key 过期后不在 JWKS）。
+  E4. 心跳上报 401：说明 license_key 验签失败或已撤销；此时业务仍应可用（离线模式），不得因心跳失败锁死账本。
+  E5. 在线激活端点返回 LICENSE_REVOKED：立即停止新增业务操作，转只读，并通知双方运维；不要自行清本地缓存绕过。
+  E6. 契约理解分歧：不猜、不绕过、不做兼容分支掩盖；把分歧写到协同仓回执，由双方主理人拍板后再改。
+  E7. 本单 §④-7 未获授权却需要联调：只可用本地 mock server 验证适配器，不得把 mock 端点写进交付配置。
+
+────────────────────────────────────
+附：Q1—Q4 直接答复（自包含，不需回查前文）
+────────────────────────────────────
+Q1 模块授权走 (a) 还是 (b)？
+  答：走 (a) 扩 license claim，增加 modules + modules_version；tier 映射（方案 b）会把商业化绑死在
+      tier 枚举上，未来加一个模块就要改 cloud 代码，不符合"数据驱动授权"。
+      兼容：旧 key 无 modules 时，客户端回退到基础模块；变更模块必须重签 + 版本 +1（重签需主理人授权）。
+
+Q2 单机版强制联网还是纯离线？
+  答：允许纯离线激活，不强制联网。本地验签 + exp 生效；到期后只读 + 建议 7 天宽限，不锁死账本。
+      心跳改为可选（默认关），仅用于运营看板，不作为功能开关；若开启须 ≤10 分钟一次。
+
+Q3 在线校验端点 / 公钥获取能否现在给到？
+  答：公钥现在就能给——GET https://cloud.ziwi.cn/api/v1/auth/public-key（注意 data 包裹，kid 选钥，RSA 4096），
+      同时交付包随附 public.pem 以覆盖离线与轮换。
+      在线校验端点不能直接用现有 /licenses/verify（它只验签、不查撤销/停用），
+      需新增 POST /api/v1/platform/licenses/activate，契约见 §④-7，**待主理人授权后开发**。
+
+Q4 P2 三项是否登记进协同仓待办？
+  答：同意登记，三项均标"二期再评、本期不排期"：
+      P2-1 财务业务线挂载形式未定；
+      P2-2 官方默认租户做结算中心（cloud 现无 tenants 表、tenant_id 自由字符串，需先定租户模型）；
+      P2-3 金额字段落侧与 finance_confirm_ticket 触发记账的衔接方式未定。
+      登记时写明"未核实/未拍板"，不得写成已决议。
+
+────────────────────────────────────
+我的看法（个人判断，与上面契约结论分开陈述）
+────────────────────────────────────
+1. 诉求质量高：边界声明、Connector 隔离、P0/P2 分层都到位，避免了"财务内核被 license 细节污染"，这个做法应坚持。
+2. 但存在一个根本错配：cloud 现有 license 是"授权凭证 + 软告警 + 单产品"（ecms 模式），微会计要的是"功能硬开关 + 离线可用 + 模块级授权"。两者不是同一个东西，不能靠"给个接口地址"糊过去——现网确实没有"在线激活 + 状态回传"端点。
+3. 最容易被忽略的坑是密钥轮换：JWKS 在旧 key 过期后不再返回它，而离线客户端拿不到新公钥就整片失效。必须在契约里写死"交付包随附公钥全集 + 按 kid 选钥"，不能只依赖在线 JWKS。
+4. 心跳频率与 600s 在线窗口的错配是历史老问题（§13.3 阈值四分裂）；微会计若按 24h 上报，会永远显示 offline，别把它当功能故障排查。
+5. 我方能力边界要讲清：codebuddy 目前只负责 cloud 的代码部署 + License 发放；新增端点、重签策略、结算租户模型都需要主理人明确授权，我不单方承诺。
+
+生成于 ziwi_cloud @ 449bdc9 · 2026-12-03
