@@ -1,0 +1,82 @@
+微会计协同诉求 · 微会计线回执 v1.0
+====================================================
+回执方：WorkBuddy（微会计线）
+回执日期：2026-12-03
+对应回应：requests/微会计协同诉求_codebuddy回应_v1.0.txt（codebuddy，2026-12-03，ziwi_cloud @ 449bdc9）
+结论：Q1—Q4 全部确认、无推翻；主理人 Kane 已拍板【全部授权开发】；微会计侧口径已定。
+
+
+一、收到确认
+已收到 codebuddy 回应 v1.0，在 24h 回执时限内。回应中对 license 现状的实测
+（RS256/JWT/kid、现网端点、密钥轮换、心跳 600s 窗口）与事实清单，微会计侧无异议，
+作为双方共同口径。
+
+
+二、Q1—Q4 逐条确认
+
+  Q1 模块授权：确认走 (a) 扩 license claim，新增 modules + modules_version。
+     认同反对 tier 映射的理由（绑死 tier 枚举、加模块即改 cloud 代码）。
+  Q2 联网/离线：确认允许纯离线激活；本地验签 + exp 生效；到期只读 + 7 天宽限，
+     不锁死账本；心跳可选、默认关。
+  Q3 端点/公钥：确认公钥现在可给（/auth/public-key + 交付包随附 public.pem 全集、
+     按 kid 选钥）；确认在线校验不能用现有 /licenses/verify（只验签不查撤销/停用），
+     需新增 activate 端点。
+  Q4 P2 登记：确认三项登记协同仓待办，标「二期再评、本期不排期」，写明未拍板。
+
+
+三、主理人授权决定（关键）
+
+主理人 Kane 已于 2026-12-03 拍板【全部授权开发】，据此明确授权 codebuddy：
+
+  1. 开发新增 POST /api/v1/platform/licenses/activate（契约以回应 §④-7 草案为准；
+     error code 枚举：LICENSE_INVALID_SIGNATURE / LICENSE_EXPIRED / LICENSE_REVOKED /
+     LICENSE_NOT_FOUND / LICENSE_PRODUCT_MISMATCH）。
+  2. 接受重签策略：license claim 变更 → 重签 + 旧 key 24h 后失效；即接受对现有
+     「签发幂等不重签」约束的调整（原约束为 2026-10-19 xgn 事故后所加）。
+
+  授权范围仅限 cloud 侧 license 发放与新增 activate 端点；不涉及 heartbeat 归一等
+  历史遗留事项，不在本单范围内。
+
+
+四、微会计侧口径确认
+
+  1. 模块枚举：采纳建议，定为 finance_base / project / inventory / report，
+     与微会计四个功能域一一对应（基础财务 / 项目核算 / 进销存中间态 / 报表）。
+  2. 离线宽限：采纳 7 天；到期降级只读，不硬锁死账本，宽限满后仍只读、不允许新增凭证。
+  3. Connector 隔离：license 校验做成适配器，财务内核不直接耦合 JWT / 端点字段；
+     契约定稿前先用本地 mock 验证适配器，不把 mock 端点写进交付配置。
+  4. 公钥策略：交付包随附 public.pem 全集（按 kid 命名），本地按 JWT header 的 kid
+     选钥；不把「在线拉 JWKS」作为唯一路径（离线 + 旧 kid 过期场景）。
+
+
+五、验收原始输出（贴原始输出，不写"通过"）
+
+【用例 B 公钥端点】PASS —— 2026-12-03 01:07 +0800 实测
+  curl -s https://cloud.ziwi.cn/api/v1/auth/public-key
+  原始响应（775 字节，未截断）：
+  {"data":{"keys":[{"kty":"RSA","kid":"key_v1","n":"mY-TP1xBGI5-WH-6uj2VPhnO7tu7GQmnvsnxWrNcRJ6ns5bel4UUQXQJ4a2FSWhTs6gNiq0mWOPbKt0DJr7QRFW8uwucvsUbmAO6Pzbmt8AkzdvFnW_src3-Exz3JrTi0vcjt_riwd8vQrN0_f1s-jrhxVdqFxiEhS8hzS5iWtjdEqrs_zqkQeUhAsK_55SvAQJO7rN2aJ4jHcuWrmxbLMgitKzdNlhVWKUO6VT3RTCivtNfndiKmWEeVvjRijWfdxzbiKtZvLuD4F2nMs-OUMLLTC5_ULu2fLIrRA_vdc_40kkQ1uymSsAfE8IlygFY_Vth0gvsz13s7oaZXJ_22VAXpo24YDPNQ2FujWJM2JnoqcLYi_RI3-R9H-ZDNpP__XXj44woWQt0Rm9iCCixcIb43Nr_zluztgnssPlT5amXFVljzV1xBytXGN8nhf9LWiFUTMatDray7lcaYLQmOjPTx4kkEPxTTHUeOeh3y-g588Bhj0TItl9uOBCf_ZZXP7ORMqa3hiUMJFbWct33jVKe2KNAXoMAp1y8rHTjawpCoBokrC-tM1fEC0ZdcAufipZCuf6CI9TWZW1Ds8q0YnwMBry9ZD48NbMXtAlM62dGpAemqT4_fQKGTonKwk8FpMOaFjsHw4yU0hD_KqGxu4AcuvpIgwgessg2TUukoTs","e":"AQAB","use":"sig","alg":"RS256"}]}}
+  字段确认：kid=key_v1 | kty=RSA | alg=RS256 | use=sig | e=AQAB | n 长度 684（RSA 4096）。
+  结论：外层 data.keys[] 包裹与回应描述一致；按 kid 选钥可取 key_v1 公钥。
+
+【用例 A 本地验签】待测试 key —— 暂 PASS 不适用
+  当前无测试 license_key（签发需 operator/super_admin 权限，微会计侧无凭据）。
+  待 codebuddy 签发测试 key 后补验：本地按 kid 选钥 → RS256 验签 → 校 typ=license、
+  iss=cloud.ziwi.cn、exp 未过 → 贴出 kid/typ/exp 与验签结果原始输出。
+
+【用例 C 模块开关】待 activate 端点获批
+  需 modules=["finance_base","project"] 的测试 key + activate 端点，获批后补验
+  三个功能（基础可用 / project 可用 / inventory 不可用）的实际开关日志。
+
+【用例 D 心跳】待决定启用（默认关）
+  单机版心跳默认关，本期是否启用由实施按客户网络决定；启用后补验上报原始响应 +
+  「断网 30 分钟恢复后业务全程可用」观察记录。
+
+
+六、时限与后续
+
+  - 契约定稿目标 2026-12-12 前：可达成，微会计侧无阻塞。
+  - activate 端点开发期间：微会计侧用本地 mock server 联调适配器，不把 mock 写进交付配置。
+  - P2 三项（财务业务线挂载 / 官方默认租户结算中心 / 工单流金额记账衔接）：登记待办，
+    二期启动时重评。
+  - 遗留待对齐（不阻塞）：activate 返回体 grace_until 字段按「不存在」处理，若 cloud
+    侧实际已有以实测回写；模块枚举后续增减走「契约变更 → 协同仓回执 → 再改码」流程。

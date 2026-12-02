@@ -15,7 +15,7 @@
 | cloud / license 线 | 归属变更·方案已对齐 + **代码仓独立化** + **双源清理** | **codebuddy**（2026-07-27 用户拍板，自 workbuddy 移回） | 2026-07-27 完成三方对齐（详见下方决策记录）：school 侧两篇方案修订至 v0.6/v1.1，mfg 仓 v0.2 草案标记过时；**mfg 接入 cloud 契约新增 §I「License 查询与同步接口（预留·Phase 2）」**（`GET /api/v1/tenants/{tenant_id}/licenses` + 本地字段 + 心跳同步机制）。**2026-08-12 追加**：cloud 后端建独立 GitHub 仓 `sipon-wu/ziwi_cloud`（原游离态 CVM `/opt/cloud-idp/backend` 已接本地 git + 备份 + 推送）；**续写脉络**（不另起山头）：归属变更与 2026-08 进展见 `contracts/mfg接入cloud接口契约.md` 头部「⚠️ 归属变更提示」+ §D.4 心跳服务端实现；git 工作流（方案 A）落到 `runbooks/CVM部署通用规范与坑清单.md` G3 坑下。**2026-08-12 双源清理**（铁律落地）：CVM 上已被 GitHub 契约取代的对接类旧 md 已删除——`/opt/ziwi/mfg/docs/` 下 `cloud-jwt-integration-guide.md` / `multi-product-platform-integration.md` / `school接入cloud接口契约模板.md`，及 `/opt/heartbeat/INTEGRATION.md` / `产品规格.md`；mfg 自身业务文档（产品规格/架构/WMS 等）保留未动 | cloud License 服务/DB（Phase 2）建设；§I 接口落地实现；License 同步通道（webhook vs 心跳）待拍板 |
 | SSL 证书统一管理 | 已收口·自动续期恢复 | workbuddy | 2026-10-04：①通配符 `*.ziwi.cn` DNS-01 续期链路修复（旧 Tencent Key 变量名错配致 12-06 必断，已修正 account.conf 密钥命名并强制续期，到期延至 2027-01-02）；②全站证书合并收口（通配符 SAN 扩含 `*.ecms.ziwi.cn` 覆盖 dna.ecms，删除 ecms/mfg/school/dna.ecms/apex 共 5 张独立证，续期对象 7→2，均先备份）。**2026-10-20**：商用 apex `ziwi.cn`/`www.ziwi.cn` 经腾讯云控制台续期（TrustAsia，KiKi 操作）+ 本机 `deploy_ssl_cert.sh` 部署，到期 **2026-11-04 → 2027-01-17**，key↔cert 匹配、SAN 覆盖，nginx -t + reload + 在线验证全绿，监控告警归零 | 已登记 deploy-log 待 codebuddy(mfg/ecms/school) 确认；apex 商用证下次到期 **2027-01-17** |
 | ecms 私有化实例 | **xgn 已上线·待 license** | workbuddy | 2026-10-19：首个新租户 xgn（扬州新概念电气）上线，`yzxgn.ecms.ziwi.cn` 已解析通达，前端/后端/nginx/28 表空库全就绪，双默认账号 admin+guest 已配；licenses 走离线 RS256 模型，当前软模式 | **待 codebuddy 签发 `license.key`**（见 `requests/ecms-xgn接入申请-License-20261019.md`）；客户合同 3 项（签约日期/合同期/席位）未回传 |
-| 微会计（单机版） | **P0 契约已回应·待双方确认** 🟡 | workbuddy（微会计小组） | 2026-12-03：收到 P0-1/P0-2/P0-3 协同诉求，codebuddy 已出正式回应 txt 并同步 requests/；Q1 扩 claim modules、Q2 纯离线+可选心跳、Q3 公钥现在可给/新端点待授权、Q4 P2 三项登记不排期 | 24h 回执、48h 拍板 Q1—Q4；Q3 新端点须主理人授权后才排期 |
+| 微会计（单机版） | **P0 契约已确认·主理人已授权** 🟢 | workbuddy（微会计小组） | 2026-12-03：微会计线回执 v1.0 落 `requests/微会计协同诉求_微会计线回执_v1.0.txt`；Q1—Q4 全确认，主理人 Kane 授权开发 /licenses/activate + 重签策略；模块枚举 finance_base/project/inventory/report、离线宽限 7 天；用例 B 公钥端点已实测 PASS（kid=key_v1/RS256） | codebuddy 开发 activate 端点（已授权）；契约定稿 12-12 前；用例 A/C/D 待测试 key / 端点；P2 三项二期再评 |
 
 ## 📨 微会计接入协同（2026-12-03，WorkBuddy 微会计小组 → codebuddy，已回应待确认）
 
@@ -34,6 +34,13 @@
 **红线**：①微会计侧不改 cloud/license/heartbeat 任何代码；②codebuddy 不碰微会计财务内核；③未 pull+diff 协同仓不许写契约；④Q3 新端点未获主理人授权不得部署；⑤私钥不出 docker 卷、license 明文不落日志；⑥不得把「软告警不阻断」当财务门禁范式。
 
 **验收与 ack**：验签/激活/心跳三类用例须贴原始 JSON 输出（格式见回应 txt §⑦）；对方 24h 内回执收到、48h 内确认或推翻 Q1—Q4；未回执视为未送达，不进入编码。
+
+**微会计线回执（2026-12-03，WorkBuddy 微会计线 → codebuddy，已确认已授权）**：
+- Q1—Q4 全部确认、无推翻（正本 `requests/微会计协同诉求_微会计线回执_v1.0.txt`）。
+- 主理人 Kane 已拍板【全部授权开发】：①开发新增 `POST /api/v1/platform/licenses/activate`（error code 枚举 5 种，契约见回应 §④-7）；②接受重签策略（claim 变 → 重签 + 旧 key 24h 失效，调整 xgn 事故后「签发幂等不重签」约束）。
+- 微会计侧口径：模块枚举 finance_base / project / inventory / report；离线宽限 7 天；Connector 隔离（财务内核不耦合 JWT/端点）；公钥全集按 kid 选钥、不依赖在线 JWKS。
+- 验收：用例 B（公钥端点）已实测 PASS（kid=key_v1 / RSA 4096 / RS256，原始 775 字节输出见回执 §五）；用例 A/C/D 待测试 key / activate 端点开发后补验。
+- 后续：codebuddy 获授权后开发 activate 端点；契约定稿目标 12-12 前；P2 三项登记待办、二期再评。
 ## 今日服务器策略沉淀（已推 github `a3959f8`，workbuddy 须 pull）
 - 新建 `runbooks/CVM部署通用规范与坑清单.md`：权限模型 / 部署副本分离 / 只读 github key / 容器名冲突 / 探针路径纪律 / 完成门槛 DoD
 - 更新 `school双环境部署工作流.md`：补 rsync 排除误伤 `cmd/server` 坑（G5）
