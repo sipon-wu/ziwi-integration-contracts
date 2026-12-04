@@ -455,3 +455,13 @@
 - **恢复方式**：`ln -s /etc/nginx/sites-available/ecms.ziwi.cn /etc/nginx/sites-enabled/` + `nginx -s reload`；并在 DNSPod 恢复/重加解析。注意内网 DNS hosts 清单已含 `ecms` 条目，恢复后内网仍会指向本机（如需彻底清理见上节）。
 - **留痕性质**：运维操作，vhost 配置未删，DNS 侧由用户在 DNSPod 暂停。
 - **恢复（2026-11-02 23:31）**：用户通知开放。已 `ln -sf /etc/nginx/sites-available/ecms.ziwi.cn /etc/nginx/sites-enabled/` + `nginx -t` 通过 + `nginx -s reload`。后端 `127.0.0.1:8088`（python3）在监听。**验证**：强指 IP `ecms → 200`；真实 DNS 访问 `ecms → 200`（DNSPod 权威已返回 `193.112.163.147`）；生产租户 `dna.ecms → 200`、`www.ziwi.cn → 200`、`heartbeat → 301` 均正常；未配域 `testxyz` 对照仍 `000`（catch-all 完好）。
+
+### 陈旧备份归档（2026-12-04 08:58，同源误报后续）
+
+- **背景**：ECMS 同源巡检误报（`.deploy_bak.<ts>` 目录名漏判）处置完毕后，对遗留备份做必要性评估。结论：陈旧的纯构建产物/历史配置无唯一副本价值，当天快照保留。
+- **操作（mv 归档，未删除，可回滚）**：
+  - 8-27/8-28 前端整包 ×6 → `/root/ecms_backup/cleanup_20261204/`（9.2M）
+  - 与现行 0 差异的 `nginx.conf.bak.20260604*` ×2 + 旧 `ziwi.cn.bak*` ×5（含 `sites-available/` 下 1 个）→ `/root/nginx_conf_backup/cleanup_20261204/`（32K）
+- **保留（12-04 当天部署前快照）**：`/var/www` 下 4 个 `ecms.bak_20261204_*`；`/etc/nginx/sites-available/` 下 `dna.ecms` / `yzxgn` 的 `.bak_20261204_*` ×2。
+- **验证**：`/var/www` 与 `/etc/nginx` 下已无陈旧 `.bak` 残留；`nginx -t` 通过。回滚：从归档目录 mv 回原位即可。
+- **规范建议（待拍板）**：部署前备份统一落 `/root/ecms_backup/` 与 `/root/nginx_conf_backup/`，站点目录与 nginx 配置目录内不留备份；命名统一 `<对象>_<YYYYMMDD_HHMMSS>`。
