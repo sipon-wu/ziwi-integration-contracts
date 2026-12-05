@@ -66,8 +66,47 @@
 | G7 | 验证「接口 200 即绿」放行，隐性闭环（对账/过账/流水）漏验 | 把「业务对账探针」升为交付闸门；涉及「账」的模块没跑过收/发/出对账不算 done |
 | G8 | 跨环境责任断裂：workbuddy 开发 paper-green 即报 done，问题溢出到 CVM 才救火 | 共享仓 SOP 为共同契约；进入 `Ready-for-QA` 前强制读部署坑清单 + GATE；状态进 `STATUS.md` |
 | G9 | **双源混乱**：CVM 现场 md 与 GitHub 协同契约同主题并存，双方各看各的、互相盲区 | **GitHub 协同仓为唯一真相源**；上 CVM 操作前必须先读 GitHub 协同文件并消化最新变化（STATUS.md + 相关契约/runbook）。CVM 上对接类旧 md 一律删除、不回流 GitHub（详见 STATUS.md 铁律）。2026-08-12 已清：`/opt/ziwi/mfg/docs/` 下 `cloud-jwt-integration-guide.md` / `multi-product-platform-integration.md` / `school接入cloud接口契约模板.md`，及 `/opt/heartbeat/INTEGRATION.md` / `产品规格.md` |
+| G10 | **备份写在业务目录树内 + 巡检排除只判文件名不判目录名** → 目录比对脚本下钻备份目录，两边时间戳不同即误报「仅 A 有 / 仅 B 有」，每日反复告警且极难定位（2026-12-04 ECMS 三实例同源误报根因） | 备份落点统一到 `/root` 下专用目录（见第七节）；比对/巡检脚本的排除必须**目录剪枝 + 文件名双判**（`os.walk` 中 `dirnames[:] = [...]` + 按路径分段判断），且改完排除规则要用**反向探针**验证仍能报真实漂移，不能只看「告警消失」 |
 
 > school 专属坑（env-file、nginx `/ai/` 抢匹配、`listen_addresses`、Docker Hub 被墙、证书等）见 `school双环境部署工作流.md` 第六节。
+
+---
+
+## 七、备份落点规范（2026-12-04 固化，跨项目通用）
+
+> 由来：ECMS 同源巡检误报（G10）暴露「就近备份 + 排除规则漏判」的组合坑。这类问题不止 ECMS——任何「部署脚本 + 目录比对巡检」的组合都会踩，故上升为跨项目规范。
+
+### 1. 落点（强制）
+
+| 备份类型 | 统一落点 | 示例 |
+|---|---|---|
+| 部署前代码/配置快照 | `/root/ecms_backup/deploy/<tenant>_<ts>/`（各项目自建 `<项目>_backup/`） | `/root/ecms_backup/deploy/dna_20261204_045616/` |
+| nginx 配置备份 | `/root/nginx_conf_backup/` | `ziwi.cn.20261020095148.bak` |
+| SSL 证书/密钥备份 | `/root/nginx_ssl_backup/`、`/root/acme_dead_backup_<日期>/` | 见 STATUS.md SSL 节 |
+| 数据库 dump | `/root/<项目>_backup/db/` | — |
+
+**禁止**：在站点目录（`/var/www/...`）或 nginx 配置目录（`/etc/nginx/...`）内留 `.bak*` / `.deploy_bak*` / `bak_*` 备份。临时备份必须在操作结束前移出；部署脚本的备份落点参数不得指向被操作目录树内。
+
+### 2. 命名（强制）
+
+- 统一 `<对象>_<YYYYMMDD_HHMMSS>` 时间戳后缀，禁用 `.bak` / `_bak` / `.bak_*` 混用——命名不一致正是排除规则漏判的温床。
+- 同一批次多实例用 `<tenant>_<ts>` 前缀区分。
+
+### 3. 巡检/比对脚本（强制）
+
+- `os.walk` 类扫描必须**两处都排除**：① `dirnames[:]` 剪枝（目录级，防下钻）；② 对 `relpath` 按 `/` 分段判断（路径级，防嵌套）。
+- 不能只判 `'.bak' in filename`——`.deploy_bak.<ts>` 这种 `_bak` 目录名不含点号，会被放过。
+- 任何排除规则的改动，必须用**反向探针**（临时造一个真实差异文件）验证仍能报出漂移；「告警消失」不等于「规则正确」。
+
+### 4. 清理
+
+- 当天部署前快照保留至下次成功部署后再清；陈旧备份（>1 个月）归档或删除，不留在被监控目录树内。
+- 归档用 `mv` 到 `/root/<项目>_backup/cleanup_<日期>/`，不直接 `rm`（可回滚）。
+
+### 5. 落地状态
+
+- ECMS：`deploy_ecms.py` 备份落点已改 `/root/ecms_backup/deploy/`（commit `10983c4`）；`ecms_sync_check.sh` 已加目录剪枝 + 前缀排除，反向探针验证通过；12-05 08:30 自动巡检全绿。
+- 2026-12-04 陈旧备份已归档（协同仓 STATUS.md，commit `293f89a`）。
 
 ---
 
