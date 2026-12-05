@@ -465,3 +465,4 @@
 - **保留（12-04 当天部署前快照）**：`/var/www` 下 4 个 `ecms.bak_20261204_*`；`/etc/nginx/sites-available/` 下 `dna.ecms` / `yzxgn` 的 `.bak_20261204_*` ×2。
 - **验证**：`/var/www` 与 `/etc/nginx` 下已无陈旧 `.bak` 残留；`nginx -t` 通过。回滚：从归档目录 mv 回原位即可。
 - **规范建议（待拍板）**：部署前备份统一落 `/root/ecms_backup/` 与 `/root/nginx_conf_backup/`，站点目录与 nginx 配置目录内不留备份；命名统一 `<对象>_<YYYYMMDD_HHMMSS>`。
+- **规范已固化（2026-12-05）**：用户确认该坑通用，已写入 `runbooks/CVM部署通用规范与坑清单.md` —— 新增 **G10**（就近备份 + 排除只判文件名的组合坑）与 **第七节「备份落点规范」**（落点/命名/巡检双判/清理/落地状态），commit `aca5244` 已推 origin/main。
