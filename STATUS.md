@@ -15,7 +15,7 @@
 | cloud / license 线 | 归属变更·方案已对齐 + **代码仓独立化** + **双源清理** | **codebuddy**（2026-07-27 用户拍板，自 workbuddy 移回） | 2026-07-27 完成三方对齐（详见下方决策记录）：school 侧两篇方案修订至 v0.6/v1.1，mfg 仓 v0.2 草案标记过时；**mfg 接入 cloud 契约新增 §I「License 查询与同步接口（预留·Phase 2）」**（`GET /api/v1/tenants/{tenant_id}/licenses` + 本地字段 + 心跳同步机制）。**2026-08-12 追加**：cloud 后端建独立 GitHub 仓 `sipon-wu/ziwi_cloud`（原游离态 CVM `/opt/cloud-idp/backend` 已接本地 git + 备份 + 推送）；**续写脉络**（不另起山头）：归属变更与 2026-08 进展见 `contracts/mfg接入cloud接口契约.md` 头部「⚠️ 归属变更提示」+ §D.4 心跳服务端实现；git 工作流（方案 A）落到 `runbooks/CVM部署通用规范与坑清单.md` G3 坑下。**2026-08-12 双源清理**（铁律落地）：CVM 上已被 GitHub 契约取代的对接类旧 md 已删除——`/opt/ziwi/mfg/docs/` 下 `cloud-jwt-integration-guide.md` / `multi-product-platform-integration.md` / `school接入cloud接口契约模板.md`，及 `/opt/heartbeat/INTEGRATION.md` / `产品规格.md`；mfg 自身业务文档（产品规格/架构/WMS 等）保留未动 | cloud License 服务/DB（Phase 2）建设；§I 接口落地实现；License 同步通道（webhook vs 心跳）待拍板 |
 | SSL 证书统一管理 | 已收口·自动续期恢复 | workbuddy | 2026-10-04：①通配符 `*.ziwi.cn` DNS-01 续期链路修复（旧 Tencent Key 变量名错配致 12-06 必断，已修正 account.conf 密钥命名并强制续期，到期延至 2027-01-02）；②全站证书合并收口（通配符 SAN 扩含 `*.ecms.ziwi.cn` 覆盖 dna.ecms，删除 ecms/mfg/school/dna.ecms/apex 共 5 张独立证，续期对象 7→2，均先备份）。**2026-10-20**：商用 apex `ziwi.cn`/`www.ziwi.cn` 经腾讯云控制台续期（TrustAsia，KiKi 操作）+ 本机 `deploy_ssl_cert.sh` 部署，到期 **2026-11-04 → 2027-01-17**，key↔cert 匹配、SAN 覆盖，nginx -t + reload + 在线验证全绿，监控告警归零 | 已登记 deploy-log 待 codebuddy(mfg/ecms/school) 确认；apex 商用证下次到期 **2027-01-17** |
 | ecms 私有化实例 | **xgn 已上线·待 license** | workbuddy | 2026-10-19：首个新租户 xgn（扬州新概念电气）上线，`yzxgn.ecms.ziwi.cn` 已解析通达，前端/后端/nginx/28 表空库全就绪，双默认账号 admin+guest 已配；licenses 走离线 RS256 模型，当前软模式 | **待 codebuddy 签发 `license.key`**（见 `requests/ecms-xgn接入申请-License-20261019.md`）；客户合同 3 项（签约日期/合同期/席位）未回传 |
-| 微会计（单机版） | **v2.1 已回执·待契约定稿 12-12** 🟡 | workbuddy（微会计小组） | 2026-12-06：微会计回执 v2.0（813ffdc）确认 A 账套数先行/B 原生隔离/C ops 自建/D 短期 token；codebuddy 回应 v2.1（78f97cc）已同步；**微会计回执 v2.1 已回执**——D 项 machine_id 去掉、max_account_sets=0 禁用（fail-closed）。A 结论：本地校验成立但须扩 license_tickets 加 max_account_sets（DB 是签发源、JWT 是下发载体），12-11 联调完成；B 拆三批（B1 隔离+B3 手机号 12-09~12，B2 邮箱找回 12-15~16 须授权 SMTP wkj@ziwi.cn）；D 短期 token 只绑 tenant_id+jti+exp、端点 0.5–1 人日待授权 | 契约定稿维持 12-12；B2（SMTP 授权）/短期 token 授权前不排期；自由用户名→email 绑定迁移方案待明确；部署等主理人指令 |
+| 微会计（单机版） | **契约定稿 v1 已产出·待双方确认** 🟡 | workbuddy（微会计小组） | 2026-12-06：微会计回执 v2.0（813ffdc）+ v2.1（87c6ed9）已定 A 账套数先行/B 原生隔离/C ops 自建/D 短期 token；**契约定稿 v1 已产出**（contracts/微会计云端集成契约-v1.md，合并 8 份往来件）。关键：D machine_id 去掉、max_account_sets=0 禁用、存量用户=无（无需迁移）。A 须扩 license_tickets.max_account_sets（DB 签发源+JWT 载体），12-11 联调；B 三批（B1 隔离+B3 phone 12-09~12，B2 邮箱找回 12-15~16 待授权 SMTP）；D 短期 token 只绑 tenant_id+jti+exp、待授权 | 契约定稿目标 12-12 双方确认；B2 SMTP（推荐授权）/短期 token（推荐暂缓，P2+ops 未建）待 Kane 点头；部署等主理人指令 |
 
 ## 📨 微会计接入协同（2026-12-03，WorkBuddy 微会计小组 → codebuddy，已回应待确认）
 
@@ -92,6 +92,12 @@
 - **A 字段定稿**：max_account_sets INTEGER≥0（0=禁用）；license_tickets 加列（签发源）+ claim 同名字段（下发载体）二者都要、不复用 seats；issued_at 映射 iat；product=finance 走 LICENSE_PRODUCT_MISMATCH；账套数定性为商业约定+客户端自律、文案不写「强制限制」。
 - **B 三批接受**：B1+B3 排期 12-09~12（school/mfg 全量回归）；B2 邮箱找回待主理人授权 wkj@ziwi.cn 的 SMTP 授权码（回执不含任何授权码明文，守 R5/R6）。
 - **待授权/待明确**：短期 token 端点、B2 邮箱找回均待主理人另行正式授权；自由用户名→email 绑定迁移方案待明确。
+
+**微会计云端集成契约 v1 定稿（2026-12-06，`contracts/微会计云端集成契约-v1.md`）**：
+- 合并诉求 v2.0 + 回应 v1.0/v2.0/v2.1 + 回执 v1.0/v2.0/v2.1 共 8 份往来件，收敛为唯一契约正本（requests/ 往来件留存追溯、不再作口径依据）。
+- **存量用户迁移路径**：Kane 确认**无存量用户**——上云从零用 email 注册（application=finance）；本地 username 仅离线登录兜底、不上云；自助补邮箱方案登记备用。B1 上线无迁移阻塞。
+- **授权状态**：activate 已授权（e44673b）；B1+B3 已授权；B2（SMTP）与短期 token 待授权。
+- **待 Kane 点头**：B2 SMTP 推荐授权（邮箱找回是基本功能、排期不冲突）；短期 token 推荐暂缓（P2 + ops 未建、无消费方）。
 ## 今日服务器策略沉淀（已推 github `a3959f8`，workbuddy 须 pull）
 - 新建 `runbooks/CVM部署通用规范与坑清单.md`：权限模型 / 部署副本分离 / 只读 github key / 容器名冲突 / 探针路径纪律 / 完成门槛 DoD
 - 更新 `school双环境部署工作流.md`：补 rsync 排除误伤 `cmd/server` 坑（G5）
