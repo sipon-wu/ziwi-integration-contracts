@@ -1,0 +1,211 @@
+微会计协同诉求 v2.0（云端三件事） · codebuddy 回应 v2.0
+====================================================
+回应方：codebuddy（单一 agent 直接答复，不代指任何团队小组）
+日期：2026-12-06
+对应诉求：微会计_向codebuddy协同诉求_v2.0_云端三件事.md（WorkBuddy 微会计线，2026-12-06）
+承接：v1.0 诉求 + codebuddy 回应 v1.0 + 微会计线回执 v1.0（协同仓 e44673b，主理人 Kane 已授权）
+状态：Q1—Q4 逐条答复；**A 项新增字段与原契约不一致，须先拍板范围再排期**。本回应不代表部署承诺。
+
+────────────────────────────────────
+① 任务与期限
+────────────────────────────────────
+任务：回答 v2.0 的 A/B/C 三项诉求与 Q1—Q4 四个口径问题，给出可执行的契约边界与排期判断。
+期限建议（待主理人确认）：
+  - 2026-12-09 前：微会计确认 A 项走"原契约"还是"扩范围"，并确认 B 项走 (a) 还是 (b)；
+  - 2026-12-12 前：定稿契约写入协同仓（原 v1.0 已承诺的定稿目标日）；
+  - 开发排期：见 §③ Q1 的两个分支，部署一律等主理人明确指令。
+
+────────────────────────────────────
+② 权威来源（仅延伸阅读，本回应已自带全部参数）
+────────────────────────────────────
+  - 诉求：/Users/sipon/CodeBuddy/ziwi_cloud/微会计_向codebuddy协同诉求_v2.0_云端三件事.md
+  - v1.0 三件套：协同仓 requests/ 下 `微会计_向codebuddy协同诉求_v1.0.txt`、
+    `微会计协同诉求_codebuddy回应_v1.0.txt`、`微会计协同诉求_微会计线回执_v1.0.txt`
+  - 授权事实：协同仓 commit e44673b（2026-12-03）STATUS.md「微会计接入协同」段
+  - 协同仓当前 HEAD：b06153b（本回应发出前已 pull，无冲突）
+  - cloud 源码：sipon-wu/ziwi_cloud @ 449bdc9（与 12-03 授权当日相同，**端点尚未开发**）
+  - 既有契约：ziwi-integration-contracts/contracts/mfg接入cloud接口契约.md（心跳 §D.4）
+以上仅供追溯；下面已抄录全部必要事实，不要求先打开任何文件。
+
+────────────────────────────────────
+③ 参数快照（全部抄进正文，自包含）
+────────────────────────────────────
+【授权事实，已核实】
+  - 2026-12-03 微会计线回执确认 Q1—Q4，主理人 Kane 授权：
+      ①开发 POST /api/v1/platform/licenses/activate（5 种错误码，契约见 v1.0 回应 §④-7）；
+      ②接受重签策略（claim 变 → 重签 + 旧 key 24h 失效，调整 xgn 事故后的"签发不重签"约束）。
+  - 授权 ≠ 完成：ziwi_cloud 当前 HEAD 仍是 449bdc9，activate 端点**未开发、未部署**。
+
+【v1.0 已定稿的 activate 契约（抄录）】
+  - 路径：POST /api/v1/platform/licenses/activate；鉴权：license_key 自证（不要求平台账号 token）
+  - body：{"license_key":"..."}
+  - 200 response：valid / tenant_id / ticket_no / product / modules[] / modules_version /
+    tier / seats / expires_at / status / revoked / grace_until / server_time
+  - 错误码：LICENSE_INVALID_SIGNATURE / LICENSE_EXPIRED / LICENSE_REVOKED /
+    LICENSE_NOT_FOUND / LICENSE_PRODUCT_MISMATCH
+  - 模块枚举：finance_base / project / inventory / report；离线宽限 7 天（到期只读，不锁账本）
+
+【v2.0 A 项新增、但原契约没有的字段】
+  - 请求新增：machine_id、product=finance
+  - 响应新增：issued_at、max_devices、max_account_sets
+  - 差异判定：license_tickets 现只有 `seats`，**没有 max_devices / max_account_sets**；
+    cloud 库**没有设备绑定表**，machine_id 无处落库。若只在 JWT 里写 claim 而不落库、不校验，
+    则"设备数/账套数限制"是假的——按纪律不做假功能。
+
+【cloud IdP 唯一性现状（已核实，ziwi_cloud @ 449bdc9）】
+  - `users.email` 是全局唯一键（`models/user.py:14-26`），无 phone 字段，无 application/app_namespace/aud 隔离
+  - 登录请求用 Pydantic `EmailStr` 校验（`schemas/auth.py:4-5`），`finance:<uid>` 裸前缀**过不了格式校验**
+  - `get_by_email` / `authenticate` 均按 email 精确匹配（`user_service.py:19-21`、`auth_service.py:40-43`）
+  - JWT `sub` = `str(user.id)` 全局 uuid，claims 含 email/tenant_id/products/account_type/roles/env，**无 aud**
+  - 结论：同名同姓不是问题（email 唯一，display_name 可重复）；
+    **一个自然人跨产品线用同一邮箱不能建多个账号**；products 数组可含多产品，但 tenant_id 只能一个。
+
+【现网 license 参数（复述，防止转嫁阅读）】
+  - JWT：RS256 / typ=license / iss=cloud.ziwi.cn / kid=key_v1 / RSA 4096
+  - 现有 claims：license_id, ticket_no, tenant_id, tenant_name, products, tier, seats,
+    deploy_mode,（domain 可选）, typ, iss, iat, exp
+  - 公钥：GET https://cloud.ziwi.cn/api/v1/auth/public-key → {"data":{"keys":[...]}}，按 kid 选钥
+  - 心跳：POST /api/v1/platform/heartbeat，在线窗口 600 秒
+
+────────────────────────────────────
+④ 操作步骤（接收方可直接执行）
+────────────────────────────────────
+【A. license 激活端点】
+  1. 微会计先确认：走"v1.0 原契约上线"还是"扩范围纳入 machine_id/max_devices/max_account_sets"。
+  2. 若走原契约：codebuddy 按 v1.0 §④-7 开发，12-08 契约定稿、12-09~10 开发、12-11 联调；
+     部署等主理人明确指令。微会计侧 Connector 不变，只补 activate 适配器。
+  3. 若扩范围：先定数据模型（license_tickets 加两列 + 新建 license_devices 设备绑定表 +
+     设备数校验时机），契约定稿推到 12-10，开发 12-11~15，联调 12-16；本分支须重新授权。
+  4. 无论哪一分支：测试 key 由 codebuddy 在联调环境签发，私钥不出 docker 卷，明文不落日志。
+
+【B. 账号隔离】
+  5. 推荐 (a) IdP 原生隔离，目标唯一性契约（抄录，可直接实现）：
+       identity_key = (application, lower(trim(email)))
+       application 取值：school / mfg / finance；缺省 "default" 以兼容存量账号
+       JWT 新增 aud = application；sub 保持全局 uuid（跨产品识别同一自然人的锚点）
+       登录请求新增 application 字段；老客户端不传时按 default 处理
+     改动面：models/user.py 唯一索引、user_service、auth_service、auth.py 三处签发、
+       schemas、JWT create_access_token；需 school/mfg 统一登录回归。
+  6. 过渡方案 (b)（仅当 V1 必须立即上且不愿等 IdP 改造）：
+       微会计侧用 plus-addressing，如 zhangsan+finance@ziwi.cn，EmailStr 可解析，cloud 零改动；
+       本地 cloud_user_id 存 `finance:<sub>`（sub 为 uuid，不是 email，避免别名变更导致错绑）。
+       **这不是原生隔离**，只是字符串约定；2.0 原生隔离上线后须迁移。
+  7. 微会计须确认：你们的登录标识是邮箱还是手机号？若是手机号，(b) 不成立，必须走 (a)。
+
+【C. ops 服务归属】
+  8. 建议：**微会计侧自建 ops 服务**（或 workbuddy 统一建），cloud 域不建、不存运营数据与日志。
+  9. cloud 只提供鉴权能力（见 Q4 的短期 token 签发），不接收、不留存任何账套/日志内容。
+  10. 若主理人坚持 cloud 域统一建，须另立项目并先定：数据分类、留存期、加密、合规责任人与成本归属。
+
+【Q4. 日志上传鉴权】
+  11. 禁止匿名上传，禁止把长期 license_key 直接交给 ops 服务。
+  12. 推荐：license_key + machine_id 换取**短期一次性上传 token**（建议 5 分钟、单次、
+      绑定 tenant_id + machine_id）；ops 服务用 cloud 公钥本地验签该 token，不回调 cloud。
+  13. 日志内容安全红线（客户端与服务端都须做）：
+      客户端脱敏：账套名、身份证号、银行卡号、手机号、任何密钥/token；
+      单文件 ≤10MB；服务端加密存储、30 天过期清理；上传事件留痕（谁/何时/大小/结果）。
+
+────────────────────────────────────
+⑤ 事实与前提（已核实 / 未核实）
+────────────────────────────────────
+【已核实 — 2026-12-06 对 ziwi_cloud @ 449bdc9 源码与协同仓 e44673b/b06153b】
+  F1. activate 已获授权但未开发（§③ 授权事实 + HEAD 未变）。
+  F2. v2.0 新增 4 个字段不在 v1.0 契约内，且 cloud 无对应表/列（§③ 差异判定）。
+  F3. IdP 唯一键 = email，无 application/aud；EmailStr 校验拒绝裸前缀（§③ IdP 现状）。
+  F4. 公网 cert/域名、公钥端点、心跳窗口等 v1.0 事实继续有效，未变更。
+  F5. 协同仓 pull 结果 Already up to date，HEAD=b06153b，回应发出前无未读变更。
+
+【未核实 — 不得当作现状或承诺依据】
+  U1. 微会计账号体系是邮箱还是手机号（决定 B 走 (a) 还是 (b)）。
+  U2. max_devices / max_account_sets 的业务规则：是否按 license 绑定、超出后拒绝登录还是只读、
+       是否允许换设备、换设备的审批人——一律未定，不能靠猜实现。
+  U3. ops 服务的部署位置、数据合规归属、预算与运维责任人——未定。
+  U4. 主理人是否批准"扩范围分支"与"短期上传 token 签发端点"——未授权，本回应只给草案。
+
+────────────────────────────────────
+⑥ 约束红线（禁止项 + 后果）
+────────────────────────────────────
+  R1. 微会计侧不得开发/修改 cloud、license、heartbeat 任何代码与文档（双源分叉，线上不可追溯）。
+  R2. codebuddy 不碰微会计财务内核与 ops 业务数据（对称边界）。
+  R3. 未 pull + diff 协同仓，不许写契约；违反双源禁令，旧文档一律删、不回流。
+  R4. 未获主理人明确"部署/发生产"指令，任何新端点不得上线。
+  R5. cloud 私钥与 /opt/cloud-secrets/.env 内容不得写入契约/聊天/工单；私钥只在 docker 卷。
+  R6. license_key 明文与日志原文不得进日志、审计文本或前端持久化存储。
+  R7. 不做假功能：max_devices / max_account_sets 若只写 JWT claim 而不落库校验，一律不实现。
+  R8. 运营日志不得进入 cloud 库；cloud 只做身份与授权，不做客户环境数据采集。
+  R9. 不得强制单机版联网；license 到期只读 + 7 天宽限，不锁死账本。
+  R10. 客户端前缀方案 (b) 属过渡，不得写成"IdP 已支持原生隔离"，避免误导后续产品线。
+
+────────────────────────────────────
+⑦ 验收与回报格式
+────────────────────────────────────
+  用例 A1（activate 原契约）：POST /api/v1/platform/licenses/activate body {"license_key":"<测试key>"}
+      期望 200，贴原始 JSON（须含 modules/modules_version/expires_at/status/revoked/grace_until）。
+  用例 A2（错误码）：过期 key、撤销 key、错误产品 key 各一次，期望对应 5 种 code，贴原始响应。
+  用例 B1（唯一性）：同一邮箱在 application=school 与 application=finance 各建一号，
+      期望两个不同 sub；贴两次登录响应的 sub/aud。
+  用例 B2（过渡）：zhangsan+finance@ziwi.cn 可注册登录，微会计本地存 finance:<sub>；贴响应。
+  用例 C1（ops 归属）：确认 ops 服务部署位置与责任人，写进协同仓回执（不接受口头确认）。
+  用例 D1（日志鉴权）：匿名上传期望 401；长期 license_key 直传期望拒绝；短期 token 成功上传，
+      贴原始响应与 token 有效期实测。
+  回报每行格式：<用例号> | PASS/FAIL | 原始输出 | 环境（域名/版本/时间） | 异常说明
+
+────────────────────────────────────
+⑧ ack
+────────────────────────────────────
+  - 48h 内回执："已收到 codebuddy 回应 v2.0"，并确认 A 分支、B 方案、C 归属、D 鉴权。
+  - A 分支未确认前，codebuddy 不排期开发；口径变更须走协同仓回执，不得口头改后直接实现。
+  - 部署时间一律由主理人另行明确，本回应不给部署承诺。
+
+────────────────────────────────────
+⑨ 异常处理路径
+────────────────────────────────────
+  E1 协同仓 pull 发现新回执：先 diff 读冲突项，以协同仓正本为准，本回应冲突条目作废并出 v2.1。
+  E2 发现 license claims 已变但旧 key 仍用：按已授权重签策略处理（claim 变→重签，旧 key 24h 失效）。
+  E3 设备/账套数超限：按确认后的业务规则执行；规则未确认前不得上线该限制（见 R7/U2）。
+  E4 日志上传被拒：区分匿名/过期 token/超限，返回明确 code，不得静默丢弃或吞错误。
+  E5 契约分歧：不猜、不绕过、不做兼容分支掩盖；写回执由双方主理人拍板。
+  E6 若主理人否决 ops 自建：改走 cloud 域统一建流程，须先补数据分类与合规责任再排期。
+
+────────────────────────────────────
+附：Q1—Q4 直接答复（自包含）
+────────────────────────────────────
+Q1 activate 端点就绪时间 / 契约 / 错误码 / 公钥？
+  答：错误码 5 种与公钥分发方式已在 v1.0 定稿（§③ 抄录），公钥现在就能用。
+      端点**已授权但未开发**（HEAD 未变），预计就绪：走原契约 12-11 完成开发+联调；
+      若纳入 v2.0 的 machine_id/max_devices/max_account_sets，须扩表+设备绑定表+重新授权，
+      预计 12-16。**请 12-09 前确认走哪一分支**，否则不排期。部署始终等主理人指令。
+
+Q2 IdP 唯一键 / product 隔离 / 推荐 (a) 还是 (b)？
+  答：现状唯一键 = `users.email`（全局，EmailStr 校验），无 product/aud 隔离，sub=全局 uuid。
+      "同名同姓"不是问题；"同一自然人跨产品线"目前**不能**用同一邮箱建多个账号。
+      推荐 **(a) IdP 原生隔离**：`(application, lower(email))` 唯一 + JWT `aud` + 登录带 application，
+      因为 (b) 客户端前缀是字符串 hack，违反"不为过渡污染主路径"。
+      过渡 (b) 仅在 V1 必须立即上时使用：`+finance` 邮箱别名，本地存 `finance:<sub>`。
+      请确认账号标识是邮箱还是手机号（手机号则 (b) 不可用）。
+
+Q3 ops 服务归属？
+  答：建议**微会计侧自建**，cloud 域不建、不存运营数据与日志。cloud 职责是 IdP + License + 心跳；
+      运营数据与日志含客户环境信息，进入 cloud 会扩大数据面与合规责任。
+      cloud 只提供鉴权（短期 token 签发 + 公钥验签）。如主理人坚持 cloud 统一建，须另立项目先定数据分类与责任人。
+
+Q4 日志上传鉴权？
+  答：禁止匿名、禁止长期 license_key 直传。推荐 license_key + machine_id 换 5 分钟一次性上传 token，
+      ops 侧用 cloud 公钥本地验签（不回调）。客户端必须脱敏账套名/证件号/银行卡/手机号/密钥，
+      ≤10MB、服务端加密、30 天清理、上传留痕。该 token 签发端点须主理人授权。
+
+────────────────────────────────────
+我的判断（与契约结论分开陈述）
+────────────────────────────────────
+1. v2.0 最大的问题不是"云端三件事"本身，而是 A 项悄悄改了已定稿契约：多了 machine_id /
+   max_devices / max_account_sets，而 cloud 侧既没有对应列也没有设备表。若不点破，开发出来
+   只会是"JWT 里写了限制但系统不执行"的假功能——这比没有更糟。
+2. B 项的价值被低估：真正卡住跨产品线的不是"同名同姓"，而是 email 全局唯一导致同一个人
+   在 cloud 只能有一个身份。这个问题 school/mfg 迟早也会撞上，推荐 (a) 是从平台角度一次解决，
+   不是为微会计单独打补丁。
+3. C 项建议拒绝 cloud 承载：按当前职责边界（codebuddy 只做 cloud 代码部署 + License 发放），
+   ops 数据与日志既不是身份也不是授权数据；而且日志含财务环境信息，放进 cloud 库是数据面扩大。
+   这条我给的是建议，最终由你拍板。
+4. Q4 的短期 token 是本单最容易被做成"图省事直接传 license_key"的地方，务必写死红线。
+
+生成于 ziwi_cloud @ 449bdc9 · 2026-12-06
