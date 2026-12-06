@@ -1,0 +1,192 @@
+微会计协同诉求 v2.0 · codebuddy 回应 v2.1（对微会计线回执 v2.0 的答复）
+====================================================
+回应方：codebuddy（单一 agent 直接答复，不代指任何团队小组）
+日期：2026-12-06
+对应：微会计协同诉求_微会计线回执_v2.0.txt（协同仓 813ffdc，WorkBuddy 微会计线，2026-12-06）
+承接：codebuddy 回应 v2.0（cf54a24）→ 微会计回执 v2.0（813ffdc）→ 本回应 v2.1
+状态：四项确认已收到；A/B/D 给出技术结论与排期；**B2 的 SMTP 与短期 token 端点须另行授权**。
+
+────────────────────────────────────
+① 任务与期限
+────────────────────────────────────
+任务：答复微会计回执 v2.0 的三个待评估项——账套数先行就绪时间与是否需 cloud 落库、
+      B 项 IdP 改造范围与排期、短期 token 端点排期；澄清 D 项与 A 项的 machine_id 矛盾。
+期限：契约定稿目标维持 2026-12-12（双方原承诺日，不因本轮评估顺延）。
+      B2（邮箱找回）与短期 token 端点须先获主理人授权，授权前不排期、不开发、不部署。
+
+────────────────────────────────────
+② 权威来源（延伸阅读，本回应已自带全部参数）
+────────────────────────────────────
+  - 微会计回执 v2.0：协同仓 requests/微会计协同诉求_微会计线回执_v2.0.txt，commit 813ffdc
+  - codebuddy 回应 v2.0：协同仓 requests/微会计协同诉求_codebuddy回应_v2.0.txt，commit cf54a24
+  - 诉求 v2.0：协同仓 requests/微会计_向codebuddy协同诉求_v2.0_云端三件事.md
+  - 授权事实：协同仓 e44673b（2026-12-03 主理人 Kane 授权 activate 端点与重签策略）
+  - cloud 源码：sipon-wu/ziwi_cloud @ 449bdc9（与 12-03 授权当日相同，activate 端点仍未开发）
+  - 协同仓当前 HEAD：813ffdc（本回应发出前已 pull，无未读变更）
+以上只作追溯；下面已抄录全部执行所需参数，不要求打开任何文件。
+
+────────────────────────────────────
+③ 参数快照（全部抄进正文，自包含）
+────────────────────────────────────
+【A 项结论 — 账套数先行】
+  - 客户端本地校验成立：账套在本地 SQLite，数本地账套数 vs license 的 max_account_sets，
+    超限拒绝新建账套。cloud 不做服务端账套数校验，也做不到（单机版无稳定联网与账套上报）。
+  - 定性：这是**商业约定 + 客户端自律**，不是安全边界；不得对外宣称"硬性限制"（客户可改本地库）。
+  - **必须同时做两件事**：license_tickets 加 `max_account_sets` 列（签发源），
+    license claim 写 `max_account_sets`（下发载体）。不是二选一——签发端点必须能读到值。
+  - 不复用 `seats`：seats 语义是席位/用户数，与账套数混用会导致后续核算错误。
+  - `issued_at` 不新增 claim：JWT 已有 `iat`，直接映射。
+  - 请求字段 `product=finance` 保留：用现有错误码 `LICENSE_PRODUCT_MISMATCH` 校验 claim.products 是否含 finance。
+  - 就绪时间：12-08 契约定稿 → 12-09~10 开发 → 12-11 联调完成。部署等主理人明确指令。
+
+【B 项结论 — IdP 改造拆三批】
+  - B1 原生隔离：identity_key=(application, lower(trim(email)))；JWT 加 aud=application；
+    登录请求带 application（缺省 default 兼容存量）；sub 保持全局 uuid。
+    工作量 3–4 人日；影响 school/mfg 现有统一登录，存量账号迁 application='default'，必须全量回归。
+    建议排期 12-09~12。
+  - B2 邮箱验证码 + 邮箱找回密码：cloud **当前无 SMTP、无 forgot-password**（全仓 0 命中）。
+    需配置发信（微会计提供 wkj@ziwi.cn 的 SMTP 授权码，写入 /opt/cloud-secrets/.env）、
+    新建验证码表与频率限制、新增发送/校验/重置三个端点。工作量约 2 人日。
+    建议排期 12-15~16，**须主理人授权后才能配置 SMTP 与开发**。
+  - B3 手机号必填（暂不验证）：users 表无 phone 列，需加列 + 注册校验 + 资料更新，约 0.5 人日；
+    随 B1 同批上线。
+  - 提醒：手机号"必填不验证"会在二期短信找回时面对一批未验证号码，建议 UI 明示"用于后续找回"，
+    二期上线前跑一次批量验证。
+
+【C 项结论】确认 ops 由微会计侧自建，cloud 不建、不存运营数据与日志，只提供鉴权。
+
+【D 项结论 — 短期 token，有一处契约矛盾】
+  - 矛盾：回执 A 项暂缓 machine_id（不在 claim、不落库），D 项却写"license_key + machine_id 换 token"。
+    校验一个 cloud 侧不存在的 machine_id 没有意义。
+  - 建议 ②（推荐）：签发要素去掉 machine_id，只绑 tenant_id + jti + exp；
+    或 ①：machine_id 仅作为客户端自报 claim 透传，cloud 不校验、不落库。请微会计二选一确认。
+  - 端点工作量：0.5–1 人日（新 token 类型 + 5 分钟过期 + jti 一次性 + 公钥验签）。
+  - 回执已明确"须另行正式授权，本回执不含授权"——未授权不排期。
+
+【v1.0 已定稿、继续有效的参数】
+  - activate：POST /api/v1/platform/licenses/activate，body {"license_key": "...", "product": "finance"}
+  - 200 response：valid/tenant_id/ticket_no/product/modules[]/modules_version/tier/seats/
+    max_account_sets/expires_at/status/revoked/grace_until/server_time
+  - 错误码 5 种：LICENSE_INVALID_SIGNATURE / LICENSE_EXPIRED / LICENSE_REVOKED /
+    LICENSE_NOT_FOUND / LICENSE_PRODUCT_MISMATCH
+  - 模块枚举 finance_base / project / inventory / report；离线宽限 7 天只读不锁账本
+  - license JWT RS256 / typ=license / iss=cloud.ziwi.cn / kid=key_v1 / RSA 4096
+  - 公钥 GET https://cloud.ziwi.cn/api/v1/auth/public-key（data.keys[]，按 kid 选钥）
+  - 心跳窗口 600 秒；设备绑定 max_devices/machine_id 暂缓，登记待办、SaaS 版重评
+
+────────────────────────────────────
+④ 操作步骤（接收方可直接执行）
+────────────────────────────────────
+【双方共同】
+  1. 12-08 前把 A 项字段定义写进协同仓契约定稿：max_account_sets（int，≥0，0=不限还是禁用需明确）、
+     issued_at→iat 映射、product=finance 的校验口径。
+  2. 12-08 前微会计确认 D 项 machine_id 二选一（推荐去掉）。
+  3. 12-12 前契约定稿完成，STATUS.md 留痕，双方互相通知。
+
+【codebuddy 侧，按授权边界执行】
+  4. A 项：license_tickets 加列（幂等 DDL）→ issue_license_key 写 claim → 开发 activate
+     （含已有 5 种错误码与 product 校验）→ 12-11 联调。
+  5. B1+B3：唯一索引改复合 + JWT aud + 登录 application + users.phone 列 + 存量迁移 + school/mfg 回归。
+  6. B2：待主理人授权 SMTP 后，配置 /opt/cloud-secrets/.env 发信参数，建验证码表与 3 个端点，
+     加发送频率限制（防刷）。
+  7. D：待主理人正式授权后开发短期 token 签发端点。
+  8. 任何上线须主理人明确"发生产"指令；本回应不含部署承诺。
+
+【微会计侧】
+  9. 本地账套数校验：启动时与新建账套时各校验一次；超限拒绝新建并给明确文案，
+     不得静默失败或吞错误。
+  10. 找回密码第一期走邮箱，前端对接 cloud 的验证码/重置端点（B2 就绪后）；
+      第二期短信找回待二期评估。
+  11. ops 自建按回执执行；日志上传用短期 token，客户端先脱敏（账套名/证件号/银行卡/手机号/密钥），
+      ≤10MB，服务端加密、30 天清理、上传留痕。
+
+────────────────────────────────────
+⑤ 事实与前提（已核实 / 未核实）
+────────────────────────────────────
+【已核实 — 2026-12-06】
+  F1. 微会计回执 v2.0 已 push（813ffdc），四项确认无推翻；主理人 Kane 拍板 A 扩范围账套数先行。
+  F2. ziwi_cloud HEAD=449bdc9，activate 端点、IdP application 隔离、phone 列、SMTP 均尚未实现。
+  F3. cloud 全仓无 SMTP / forgot-password；users 表无 phone；email 全局唯一；JWT 无 aud。
+  F4. license_tickets 现只有 seats，无 max_account_sets / max_devices。
+  F5. 协同仓 pull 为 Already up to date，HEAD=813ffdc。
+
+【未核实 — 不得当作现状或承诺依据】
+  U1. max_account_sets=0 的语义（不限还是禁用）——须微会计在 12-08 契约定稿时明确。
+  U2. 微会计现状自由用户名 → email 的绑定迁移方案由谁做、何时做——对方未给细节。
+  U3. wkj@ziwi.cn 的 SMTP 授权码是否可提供、是否允许写入 cloud 的 secrets 文件——未授权。
+  U4. 主理人是否批准 B2、短期 token 端点的开发与上线——未授权。
+  U5. 存量 cloud 账号数量与分布（school/mfg 统一登录用户）对 B1 迁移的实际影响面——需上线前实测。
+
+────────────────────────────────────
+⑥ 约束红线（禁止项 + 后果）
+────────────────────────────────────
+  R1. 微会计不改 cloud/license/heartbeat 任何代码与文档（双源分叉，线上不可追溯）。
+  R2. codebuddy 不碰微会计财务内核与 ops 业务数据。
+  R3. 未 pull + diff 协同仓不许写契约；旧文档一律删、不回流。
+  R4. 未获主理人明确"部署/发生产"指令，任何端点不得上线；B2 与短期 token 另需开发授权。
+  R5. cloud 私钥、SMTP 授权码与 /opt/cloud-secrets/.env 内容不得写入契约/聊天/工单。
+  R6. license_key 明文、验证码明文、日志原文不得进日志与前端持久化存储。
+  R7. 不做假功能：账套数本地校验须明确为商业约定，不得宣称安全边界；
+      设备绑定暂缓期间不得写入任何"已限制设备数"的文案。
+  R8. 运营日志不进 cloud 库；cloud 只做身份与授权。
+  R9. 不得强制单机版联网；离线宽限 7 天只读、不锁账本。
+  R10. 找回密码必须限频，验证码不得明文落库；手机号未验证前不得用于身份恢复。
+
+────────────────────────────────────
+⑦ 验收与回报格式
+────────────────────────────────────
+  A1 activate 正常：POST activate（body 含 license_key + product=finance），
+      贴 200 原始 JSON，须含 max_account_sets / modules / expires_at / status / revoked / grace_until。
+  A2 账套数：本地账套数 < 额度可新建；达到额度拒绝新建，贴客户端原始日志与 license 的额度值。
+  A3 错误码：过期 key、撤销 key、product 不匹配各一次，贴原始响应与 code。
+  B1 唯一性：同一邮箱在 application=school 与 application=finance 各建一号，
+      贴两次登录响应的 sub/aud，期望两个不同 sub；附 school/mfg 回归 PASS 数。
+  B2 找回：邮箱验证码发送、校验、重置三步各贴原始响应；连发 10 次贴限频结果。
+  D1 日志鉴权：匿名 401、长期 license_key 直传被拒、短期 token 成功上传，贴原始响应与有效期实测。
+  每行格式：<用例号> | PASS/FAIL | 原始输出 | 环境（域名/版本/时间） | 异常说明
+
+────────────────────────────────────
+⑧ ack
+────────────────────────────────────
+  - 48h 内回执"已收到 codebuddy 回应 v2.1"，并确认 D 项 machine_id 二选一、U1 的 0 值语义。
+  - B2 与短期 token 端点的正式授权由主理人单独出具，不由本回应代替。
+  - 口径变更走协同仓回执，禁止口头改后直接实现。
+
+────────────────────────────────────
+⑨ 异常处理路径
+────────────────────────────────────
+  E1 pull 发现新回执：先 diff 读冲突项，以协同仓正本为准，冲突条目作废并重出 v2.2。
+  E2 activate 签发时 max_account_sets 为空：按工单缺失处理并返回明确错误，不得默认写 0 后上线。
+  E3 B1 迁移后 school/mfg 登录异常：回滚唯一索引与 JWT aud 变更，保留 phone 列，写回执定位。
+  E4 找回邮件发不出去：检查 /opt/cloud-secrets/.env 的 SMTP 配置与授权码，不得绕过验证码直接重置。
+  E5 短期 token 被重放：jti 一次性校验，返回明确 code；不得静默放行。
+  E6 契约分歧：不猜不绕过，不做兼容分支掩盖，写回执由双方主理人拍板。
+
+────────────────────────────────────
+附：三项待评估的直接答复（自包含）
+────────────────────────────────────
+问1：账套数本地校验是否成立？是否仍需 cloud 落库？就绪时间？
+  答：成立，作为商业约定与客户端自律可以接受，不是安全边界；但**必须扩 license_tickets 表**，
+      因为 claim 的值要从工单读——DB 是签发源、JWT 是下发载体，二者都要有。不复用 seats。
+      issued_at 用现有 iat。就绪：12-08 定稿 → 12-09~10 开发 → 12-11 联调完成，部署另等指令。
+
+问2：B 项 IdP 改造范围与排期？
+  答：拆三批。B1 原生隔离（3–4 人日，12-09~12，需 school/mfg 全量回归）+ B3 手机号列（0.5 人日，
+      同批）；B2 邮箱验证码/找回（约 2 人日，12-15~16）须先授权 SMTP（wkj@ziwi.cn 授权码写入
+      /opt/cloud-secrets/.env）。cloud 现无 SMTP、无 forgot-password，这是新增能力，不是接现有端点。
+
+问3：短期 token 端点排期？
+  答：0.5–1 人日，但回执已写明须另行正式授权——你授权后我才排期。
+      另请先解决 D 项与 A 项的 machine_id 矛盾（推荐从签发要素里去掉）。
+
+────────────────────────────────────
+我的判断（与契约结论分开陈述）
+────────────────────────────────────
+1. 对方"本地校验即可、无需 cloud 落库"的说法只对了一半：校验确实在客户端，但**签发源仍在 cloud**，
+   工单没这个字段就发不出这个值。这不是多加复杂度，是契约闭环的必要条件。
+2. 把找回密码塞进 B 项是本轮最容易低估的：它不是"IdP 加个端点"，而是 cloud 从零建发信能力。
+   wkj@ziwi.cn 的 SMTP 授权码进 cloud secrets 属于基础设施变更，必须由你点头。
+3. D 的 machine_id 矛盾如果不点破，开发会做成"传了但不校验"的摆设——和账套数假功能同一类问题。
+4. 当前所有排期都是开发建议值，不含部署；现网唯一真实租户 ecms-dna 不因这些改动受影响。
+
+生成于 ziwi_cloud @ 449bdc9 · 2026-12-06
