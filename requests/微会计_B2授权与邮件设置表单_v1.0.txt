@@ -30,15 +30,24 @@
   （当前仅「修改密码」一个卡片，89 行，Vue3 + Tailwind）
 - 做法：「修改密码」卡片下方新增第二个卡片，标题「邮件设置（SMTP）」
 
-【表单字段】
-  字段            类型      默认值          说明
+【表单字段】（★ 全部可编辑，不写死：主理人按实际开通平台填）
+  字段            类型      默认值                  说明
   --------------------------------------------------------------
-  SMTP 服务器     text      smtp.qq.com     只读亦可，允许修改
-  端口            number    465             SSL
-  登录账号        text      空              主理人填（QQ 号）
-  授权码          password  空              保存后回显 ••••••••，永不返回明文
-  发件人地址      text      wkj@ziwi.cn     事务邮件发件人
-  测试收件地址    text      空              仅用于「测试发信」
+  SMTP 服务器     text      smtp.exmail.qq.com      两种平台参数见下
+  端口            number    465                     SSL
+  登录账号        text      wkj@ziwi.cn             完整邮箱地址
+  授权码          password  空                      客户端专用密码，回显 ••••••••，永不返回明文
+  发件人地址      text      wkj@ziwi.cn             事务邮件发件人
+  测试收件地址    text      空                      仅用于「测试发信」
+  --------------------------------------------------------------
+  ★ 两种平台参数（主理人按实际开通平台选填，代码不得写死）：
+    A. 腾讯企业邮（wkj@ziwi.cn 为完整账号）
+       host=smtp.exmail.qq.com  port=465  账号=wkj@ziwi.cn
+       凭据=客户端专用密码（网页端 设置→邮箱绑定 生成）
+    B. QQ 邮箱域名邮箱（账号为 QQ 号）
+       host=smtp.qq.com         port=465  账号=<QQ号>
+       凭据=16 位授权码；发件人须与登录账号一致或已在 QQ 邮箱设为别名，否则 550
+  ★ 发件人与登录账号不匹配会被 550 拒绝：保存前做一次「测试发信」即可暴露。
   --------------------------------------------------------------
   按钮：
   - 「测试发信」：用当前表单值向测试收件地址发一封，成功/失败弹提示（不保存配置）
@@ -56,7 +65,9 @@
 仅 super_admin 可访问；其他角色一律 403。
 
 【存储与安全】
-1. 授权码加密后存数据库（密钥从 /opt/cloud-secrets/.env 读取），禁止明文落库。
+1. 授权码加密后存数据库；**需新增配置项 `CLOUD_SECRET_ENC_KEY`**（config.py 现无此字段），
+   写入 /opt/cloud-secrets/.env（600 权限）。**密钥缺失时 PUT 必须直接拒绝（500 + 明确错误），
+   不得明文降级、不得用默认密钥兜底**。
 2. 授权码明文不得写日志、不得返回前端、不得出现在任何接口响应中。
 3. 操作日志记录「谁在何时修改了邮件设置」，不记录授权码内容。
 4. 首次部署时若数据库无配置，GET 返回空值 + 提示「未配置」，不得报错。
@@ -78,7 +89,9 @@
   created_at    bigint      创建时间
   request_ip    varchar     请求来源 IP
   --------------------------------------------------------------
-  索引：UNIQUE(account, channel, purpose, created_at 窗口内有效) / INDEX(account, created_at)
+  索引：INDEX(account, created_at)、INDEX(request_ip, created_at)
+  ★ 不建「窗口内唯一」约束（PostgreSQL 无法表达时间窗口唯一）；
+    60 秒 / 每小时 5 条 / 每 IP 20 条限频，由应用层「查最近记录 + 计数」实现。
 
 【3.2 频率限制（防刷，硬性）】
   - 同账号：60 秒内最多 1 条
@@ -108,14 +121,19 @@
 
   ③ POST /api/v1/auth/password/reset
      body: { account: string, reset_token: string, new_password: string }
-     行为：校验 reset_token → 重置密码 → 该用户所有 refresh token 失效
+     行为：校验 reset_token → 重置密码 → 使该账号所有已签发 token 失效：
+       - 普通用户：删除 refresh_token_records 中该 user_id 的记录
+       - 平台账号（platform_users，不在 refresh_token_records 表）：
+         platform_users 加 token_version int 默认 0，重置时 +1；
+         access token 校验 token_version，不匹配即 401
+       - 不得只依赖「等 access 30 分钟自然过期」
      响应：{ ok: true }
 
 【3.5 通道解耦设计（重要，为后续短信铺路）】
   验证码生成 / 校验 / 限频逻辑 → 与通道无关，统一实现。
   发送抽成适配器接口：
       trait ChannelSender { fn send(account, code, purpose) -> Result<()> }
-      - EmailSender：本期实现，走 QQ 邮箱 SMTP
+      - EmailSender：本期实现，走 SMTP（腾讯企业邮或 QQ 邮箱域名邮箱，由邮件设置配置决定）
       - SmsSender：后续实现（腾讯云 SMS），本期只留空实现 + 返回未开通
   后续加短信只需新增 SmsSender 实现，不动验证码主逻辑。
 
@@ -123,12 +141,13 @@
 四、发信通道（本期只做邮件，不接 SES）
 ================================================================
 
-1. 本期通道：QQ 邮箱域名邮箱 SMTP
-   - host: smtp.qq.com
-   - port: 465（SSL）
-   - 登录账号：主理人在表单中填写（QQ 号）
-   - 授权码：主理人在表单中填写（加密存库）
-   - 发件人：wkj@ziwi.cn
+0. 出网实测（2026-12-06，WorkBuddy 已在 CVM 193.112.163.147 实测）：
+   smtp.exmail.qq.com:465 OK / smtp.qq.com:465 OK / smtp.exmail.qq.com:587 OK；
+   TLS 证书 *.exmail.qq.com 验证通过（Verify code 0）。CVM → SMTP 出网无阻碍（P2 销项）。
+1. 本期通道：SMTP（平台二选一，由主理人在表单填写，代码不写死）
+   - 腾讯企业邮：host=smtp.exmail.qq.com / port=465 / 账号=wkj@ziwi.cn / 凭据=客户端专用密码
+   - QQ 邮箱域名邮箱：host=smtp.qq.com / port=465 / 账号=<QQ号> / 凭据=16 位授权码
+   - 发件人：wkj@ziwi.cn（须与登录账号匹配或已设别名，否则 550）
 2. 明确不做：腾讯云 SES 接入（主理人决策：后续主通道走短信，邮件做兜底）
 3. 邮件模板：本期用纯文本或最简 HTML（验证码 + 有效期 + 品牌名），不追求精美模板。
 4. 后续多业务线：发件人地址按 application 映射（finance→wkj@ / school→school@ / mfg→mfg@ /
