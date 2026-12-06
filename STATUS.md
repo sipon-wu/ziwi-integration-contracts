@@ -98,7 +98,7 @@
 - **存量用户迁移路径**：Kane 确认**无存量用户**——上云从零用 email 注册（application=finance）；本地 username 仅离线登录兜底、不上云；自助补邮箱方案登记备用。B1 上线无迁移阻塞。
 - **授权状态**：activate 已授权（e44673b）；B1+B3 已授权；B2（SMTP）与短期 token 待授权。
 - **待 Kane 点头**：B2 SMTP 推荐授权（邮箱找回是基本功能、排期不冲突）；短期 token 推荐暂缓（P2 + ops 未建、无消费方）。
-- **域名分工（2026-12-06 补）**：`cloud.ziwi.cn` = 跨产品线公共 license 发放 + IdP + heartbeat（codebuddy）；`wkj.ziwi.cn` = 微会计 SaaS 访问 + 运营 ops（微会计侧自建，证书走 `deploy_ssl_cert.sh`、nginx 归 WorkBuddy）。ops 部署域名已定 wkj.ziwi.cn，具体服务器（复用 CVM vs 新机）待 Kane 定。
+- **域名分工（2026-12-06 补）**：`cloud.ziwi.cn` = 跨产品线公共 license 发放 + IdP + heartbeat（codebuddy）；`wkj.ziwi.cn` = 微会计 SaaS 访问 + 运营 ops（微会计侧自建，证书走 `deploy_ssl_cert.sh`、nginx 归 WorkBuddy）。ops 部署域名 wkj.ziwi.cn + 部署位置现网 CVM `193.112.163.147`（与 cloud 同机、nginx 隔离）+ 责任人 WorkBuddy，均已定。
 ## 今日服务器策略沉淀（已推 github `a3959f8`，workbuddy 须 pull）
 - 新建 `runbooks/CVM部署通用规范与坑清单.md`：权限模型 / 部署副本分离 / 只读 github key / 容器名冲突 / 探针路径纪律 / 完成门槛 DoD
 - 更新 `school双环境部署工作流.md`：补 rsync 排除误伤 `cmd/server` 坑（G5）
