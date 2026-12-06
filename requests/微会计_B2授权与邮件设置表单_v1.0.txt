@@ -35,14 +35,14 @@
   --------------------------------------------------------------
   SMTP 服务器     text      smtp.exmail.qq.com      两种平台参数见下
   端口            number    465                     SSL
-  登录账号        text      wkj@ziwi.cn             完整邮箱地址
+  登录账号        text      xw@ziwi.cn             完整邮箱地址
   授权码          password  空                      客户端专用密码，回显 ••••••••，永不返回明文
-  发件人地址      text      wkj@ziwi.cn             事务邮件发件人
+  发件人地址      text      xw@ziwi.cn             事务邮件发件人
   测试收件地址    text      空                      仅用于「测试发信」
   --------------------------------------------------------------
   ★ 两种平台参数（主理人按实际开通平台选填，代码不得写死）：
-    A. 腾讯企业邮（wkj@ziwi.cn 为完整账号）
-       host=smtp.exmail.qq.com  port=465  账号=wkj@ziwi.cn
+    A. 腾讯企业邮（xw@ziwi.cn 为完整账号）
+       host=smtp.exmail.qq.com  port=465  账号=xw@ziwi.cn
        凭据=客户端专用密码（网页端 设置→邮箱绑定 生成）
     B. QQ 邮箱域名邮箱（账号为 QQ 号）
        host=smtp.qq.com         port=465  账号=<QQ号>
@@ -145,13 +145,13 @@
    smtp.exmail.qq.com:465 OK / smtp.qq.com:465 OK / smtp.exmail.qq.com:587 OK；
    TLS 证书 *.exmail.qq.com 验证通过（Verify code 0）。CVM → SMTP 出网无阻碍（P2 销项）。
 1. 本期通道：SMTP（平台二选一，由主理人在表单填写，代码不写死）
-   - 腾讯企业邮：host=smtp.exmail.qq.com / port=465 / 账号=wkj@ziwi.cn / 凭据=客户端专用密码
+   - 腾讯企业邮：host=smtp.exmail.qq.com / port=465 / 账号=xw@ziwi.cn / 凭据=客户端专用密码
    - QQ 邮箱域名邮箱：host=smtp.qq.com / port=465 / 账号=<QQ号> / 凭据=16 位授权码
-   - 发件人：wkj@ziwi.cn（须与登录账号匹配或已设别名，否则 550）
+   - 发件人：xw@ziwi.cn（须与登录账号匹配或已设别名，否则 550）
 2. 明确不做：腾讯云 SES 接入（主理人决策：后续主通道走短信，邮件做兜底）
 3. 邮件模板：本期用纯文本或最简 HTML（验证码 + 有效期 + 品牌名），不追求精美模板。
 4. 后续多业务线：发件人地址按 application 映射（finance→wkj@ / school→school@ / mfg→mfg@ /
-   ecms→ecms@），本期只做 finance 的 wkj@ziwi.cn，其他业务线不实现。
+   ecms→ecms@），本期只做 finance 的 xw@ziwi.cn，其他业务线不实现。
 
 ================================================================
 五、验收标准（契约 §8 B2，必须贴原始输出）
