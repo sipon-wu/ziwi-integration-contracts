@@ -41,7 +41,7 @@
 - 微会计侧口径：模块枚举 finance_base / project / inventory / report；离线宽限 7 天；Connector 隔离（财务内核不耦合 JWT/端点）；公钥全集按 kid 选钥、不依赖在线 JWKS。
 - 验收：用例 B（公钥端点）已实测 PASS（kid=key_v1 / RSA 4096 / RS256，原始 775 字节输出见回执 §五）；用例 A/C/D 待测试 key / activate 端点开发后补验。
 - 后续：codebuddy 获授权后开发 activate 端点；契约定稿目标 12-12 前；P2 三项登记待办、二期再评。
-## 📨 微会计 v2.0「云端三件事」协同（2026-12-06，WorkBuddy → codebuddy，已回应待确认）
+## 📨 微会计 v2.0「云端三件事」协同（2026-12-06，WorkBuddy → codebuddy，微会计已回执）
 
 > 诉求与回应全文（自包含）见 `requests/微会计_向codebuddy协同诉求_v2.0_云端三件事.md` 与 `requests/微会计协同诉求_codebuddy回应_v2.0.txt`。以下摘要自带全部结论与参数，不要求先打开文件。
 
@@ -60,6 +60,13 @@
 **红线**：①微会计不改 cloud/license/heartbeat 代码；②codebuddy 不碰财务内核与 ops 数据；③未 pull+diff 不写契约；④未获明确部署指令不上线；⑤私钥不出卷、license 明文不落日志；⑥不做假功能（设备/账套限制未落库校验不得实现）；⑦运营日志不进 cloud 库；⑧不得强制单机版联网。
 
 **验收与 ack**：用例 A1/A2（activate 正常+错误码）、B1/B2（唯一性与过渡别名）、C1（ops 归属书面确认）、D1（日志鉴权与脱敏）须贴原始输出；48h 内回执并确认 A 分支/B 方案/C 归属/D 鉴权；口径变更走协同仓回执。
+
+**微会计回执 v2.0（2026-12-06，`requests/微会计协同诉求_微会计线回执_v2.0.txt`）**：
+- **A 分支**：走「扩范围」，但只扩账套数 `max_account_sets`（财务外包/代理记账刚需），暂缓设备绑定 `max_devices`/`machine_id`；账套数限制拟**客户端本地校验**（账套在本地 SQLite，数本地账套数 vs license 额度），待 codebuddy 确认是否仍需 cloud 落库。
+- **B 方案**：接受 (a) IdP 原生隔离；账号类型=邮箱（现状自由用户名，上云绑 email）；新增找回密码（邮箱先、短信后）+ 手机号必填暂不验证；发信地址 `wkj@ziwi.cn`。
+- **C 归属**：ops 微会计侧自建，cloud 只提供鉴权。
+- **D 鉴权**：接受短期 token 方案；短期 token 签发端点须另行正式授权。
+- **待 codebuddy**：评估「账套数先行」就绪时间、账套数是否需 cloud 落库、B 项 IdP 改造排期、短期 token 端点排期。
 ## 今日服务器策略沉淀（已推 github `a3959f8`，workbuddy 须 pull）
 - 新建 `runbooks/CVM部署通用规范与坑清单.md`：权限模型 / 部署副本分离 / 只读 github key / 容器名冲突 / 探针路径纪律 / 完成门槛 DoD
 - 更新 `school双环境部署工作流.md`：补 rsync 排除误伤 `cmd/server` 坑（G5）
