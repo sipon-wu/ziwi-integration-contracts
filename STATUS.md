@@ -897,3 +897,30 @@
 **补充决定性取证（2026-12-07 23:44）· current 的 aud 校验「带 aud 才拦」**：用同一端点换 token 打，结果分化 —— 平台 JWT（`account_type=platform`、`roles=[super_admin]`、**无 `aud` claim**）→ **403 `NOT_TENANT_ACCOUNT`**（说明它已闯过 audience 校验，否则该是 401）；租户 JWT（`aud=finance` / `aud=default`）→ **401 Invalid audience**。两者唯一区别是**有无 `aud`**。推论：`current` 的校验器配了 audience 期望值，但只在 token 带 `aud` 时才生效 —— B1b 前租户 token 无 `aud`，校验形同虚设（故一直 200）；B1b 加了 `aud` 后全量撞值 → 401。**同时排除签名问题**（签名有误则平台 JWT 走不到 403）。修好后我方复跑：finance + default 双 namespace 各一次 current，均须 200 且免费档五字段一致，并补验 claim `application`。
 
 **补充决定性取证（2026-12-07 23:44）· current 的 aud 校验「带 aud 才拦」**：用同一端点换 token 打，结果分化 —— 平台 JWT（`account_type=platform`、`roles=[super_admin]`、**无 `aud` claim**）→ **403 `NOT_TENANT_ACCOUNT`**（说明它已闯过 audience 校验，否则该是 401）；租户 JWT（`aud=finance` / `aud=default`）→ **401 Invalid audience**。两者唯一区别是**有无 `aud`**。推论：`current` 的校验器配了 audience 期望值，但只在 token 带 `aud` 时才生效 —— B1b 前租户 token 无 `aud`，校验形同虚设（故一直 200）；B1b 加了 `aud` 后全量撞值 → 401。**同时排除签名问题**（签名有误则平台 JWT 走不到 403）。修好后我方复跑：finance + default 双 namespace 各一次 current，均须 200 且免费档五字段一致，并补验 claim `application`。
+
+---
+
+## 🛠 微会计客户端已接入 B1b 集中认证（2026-12-07 23:58，WorkBuddy，commit `4b6291a`）
+
+**背景**：主理人 Kane 拍板「开工」，客户端侧按 `requests/微会计_集中认证策略方案_v1.0.md` 实施。**我方未改 cloud / license 任何代码**，只做客户端接入。
+
+**已完成（有测试锁死，非计划）**
+| 能力 | 落点 | 证据 |
+|---|---|---|
+| 云登录/注册（`application` 固定 `finance`） | `app/src/main/cloud.ts` | 前端 12 项单测（含 mock 网络） |
+| **RS256 离线验签**（JWK→PEM 缓存，验 `typ/products/iss/exp/revoked/kid`） | `app/src/main/licenseVerify.ts` | 13 项单测：真签过、改签名/改 payload/换密钥/过期/吊销/产品不符/错 iss/错 kid 全拦，`alg=none` 直接拒 |
+| **refresh 单飞**（并发压成一个 Promise，落盘成功后才丢旧 token） | `cloud.ts#refresh` | 单测：并发两次 refresh → **只发 1 次网络请求** |
+| 自动续期（60s tick，剩余 <5 分钟即续期） | `index.ts` 定时器 | 单测：临界点 → `refreshed` 且新 token/`last_online_at` 写回；续期后不重复续 |
+| **离线宽限 7 天**（内核判定，只读不锁账本） | `daemon/src/license.rs` + 迁移 | daemon 12 项单测 + **真 exe RPC 烟测**：离线 9 天 → `READONLY / OFFLINE_STALE`，`touch_online` 后恢复 `ACTIVE` 且 claims 不变 |
+| 手工填 key 激活强制验签、以 claim 落库 | `index.ts#license:activate` | 顺带堵掉原「不验签即入库」的漏洞 |
+
+**测试基线**：daemon **131** 通过、前端 **65** 通过（新增 licenseVerify 13 / cloud 12 / LoginView 7）。
+
+**与验收用例 §七 的关系（重要）**
+- ⑤（8 小时自动续期）与 ⑧（断网 1/6/8 天）**现在有被测对象了**：⑧ 的判定已在内核层面验完（1/6 天可写、8 天只读不锁账本），⑤ 的机制已由单测覆盖；
+- 但**真机长跑取证仍需要 `current` 修好**：登录能拿到 token，`current` 返 401 就拿不到 license，客户端会停在「已登录但无授权」的降级态（我方刻意做成**不阻断登录**，避免一个授权接口故障就把整个软件打死）；
+- 故本轮**不提交 §七 ⑤/⑧ 的 PASS 判定**，等 `current` 修复后跑真机再回贴。
+
+**仍阻塞（P0，归 cloud）**：`GET /platform/licenses/current` 对所有带 `aud` 的租户 JWT 返 **401 Invalid audience**；决定性取证见回执 §三-bis（平台 JWT 无 `aud` → 403 `NOT_TENANT_ACCOUNT`，说明它已过 audience 校验）。**这一条不修，集中认证在最后一环仍然断。**
+
+**边界**：未改 cloud/license；未上传任何账套或业务数据；token 只在主进程（`safeStorage` 加密落盘，渲染层只拿脱敏会话）；打包未做（待这些修完再议）。
