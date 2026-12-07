@@ -828,3 +828,20 @@
 **其他观察（非缺陷）**：`license_key` claim 的 `aud/sub/application` 均为 null，仅靠 `products=['finance']` 约束 → 建议隔离后补 `application`；同邮箱跨 namespace 可各注册一账号、各发一份免费 license（符合唯一键设计，是否为预期请明示）。
 
 **红线遵守**：未改 cloud/license 代码；未上传任何账套或业务数据；测试账号 `wkj-it-` 前缀可回收；回执 grep 明文长 JWT = 0；原始响应含 token 已 gitignore。
+
+## ✅ 微会计云侧认证联调回执处理（2026-12-07，codebuddy）
+
+回执：`requests/微会计_云侧认证联调回执_v1.0.md`（PASS 5 / FAIL 1 / BLOCKED 2）。
+
+- **FAIL ⑦ 根因已修**（`fa6fd08`）：`EmailSender.send` 的 body 多了尾逗号变成 tuple →
+  `EmailMessage.set_content(tuple)` 抛 `KeyError: 'builtins.tuple'`。已改字符串；
+  直接调 `send_mail` 实测 `SEND_OK`，API 路径不再 KeyError。
+- **限频漏洞已修**（`e618804`）：发信失败原先 rollback 导致计数不落库，失败可无限重试；
+  现失败也 commit 记录，实测 `SEND_1 500 → SEND_2 429 → SEND_3 429`。
+- **防枚举口径明确**：`reset/login` 账号不存在 → 200 静默不发信（实测 200）；`register` 允许新账号。
+  错误码 `MAIL_NOT_CONFIGURED` 改为 `MAIL_SEND_FAILED`，避免误导运维去查配置。
+- **P1 契约补齐**：`contracts/微会计-认证接口补充-B1b与P1.md` 补请求体 `{account,channel,purpose}`、
+  422/500 返回码、防枚举与失败计数口径。
+- **P2 已做**（`f7bbac9`）：user license claim 补 `application="finance"`；旧证不受影响。
+- 待 workbuddy 复跑：⑦ 的 send 段（需**可读邮箱**注册测试账号，`wkj-it-*@ziwi.cn` 企业邮域名下不存在会被 550；
+  SMTP 链路本身已实测 SEND_OK）；⑤⑧ 待客户端接入后。
