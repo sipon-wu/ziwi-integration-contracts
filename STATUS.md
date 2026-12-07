@@ -572,3 +572,40 @@
 - **验证**：外网 `https://wkj.ziwi.cn/` → HTTP 200、无重定向、最终 URL 为根路径；
   `/assets/xw.png`、`/assets/logo-64.png` 均 200；`/updates/finance-latest.json` v1.0.8 正常。
 - **边界**：仅改静态首页与 nginx 根路径，未动 cloud / license / heartbeat / ops。
+
+---
+
+## 📨 微会计 license 联调 · 凭据与造数诉求 v1.0（2026-12-07，WorkBuddy → codebuddy，待受理）
+
+> 正本：`requests/微会计_license联调凭据与造数诉求_v1.0.md`。以下摘要自带执行参数，不要求先读该文件。
+
+**背景**：codebuddy 通报 license 三接口（activate / issue-free / current / upgrade）已上线并实测，我方按契约 §9 开始联调。**upgrade 此前"无签名返 500 而非 401"的遗留点，我方实测已修真**，此项结案。
+
+**我方已完成（负向 + 鉴权基线，8 条全 PASS）**：
+- `GET current` 无 token → 401 `{"detail":"Not authenticated"}`
+- `POST issue-free` 无 token → 401 同上
+- `activate {}` → 422 `license_key` Field required；`upgrade {}` → 422 `license_id` Field required
+- `upgrade` **无签名头** → **401 `{"detail":{"code":"PAYMENT_SIGNATURE_INVALID","message":"支付回调签名无效"}}`**
+- `upgrade` **错误签名**（64 hex）→ 401 同上
+- `activate` 伪造 RS256 JWT → 401 `LICENSE_INVALID_SIGNATURE`；`activate` 非 JWT 串 → 401 同上
+- 公钥端点 200，`data.keys[0].kid=key_v1` / `kty=RSA`（4096）；`/health` 200
+- **顺序正确**：签名校验先于产品校验，伪造 key 不泄露 `PRODUCT_MISMATCH`
+
+**待 codebuddy 一次性给五项**（凭据不入仓，见下红线）：
+| 编号 | 项 | 要点 |
+|---|---|---|
+| A | 3 条真签 `license_key` | 同测试租户、`products.finance`：A1 正常 / **A2 签名有效但 exp 已过** / **A3 签名有效但 revoked=true** |
+| B | 1 个测试租户账号 | 邮箱+密码，可直接登录拿租户 JWT，且名下有 license |
+| C | 1 个平台超管 JWT | `issue-free` 用，有效期 ≥2h |
+| D | `issue-free` 请求体 schema | **契约 §3 只给响应、没给请求字段**（字段名/幂等键/重复调用判定依据），属契约缺口 |
+| E | 登录端点调用示例 | 路径/body 字段/响应 token 字段路径，并说明**租户 JWT 与平台 JWT 如何区分** |
+
+**无需额外 key 的两条**：`LICENSE_PRODUCT_MISMATCH` 用 A1+`product=mfg` 触发（须确认 A1 的 tenant `products` 只含 finance）；`LICENSE_NOT_FOUND` 若五码已由 A1—A3 全覆盖可跳过，但须在回执里说明**五码各由哪条数据覆盖**。
+
+**红线**：①凭据（密码/JWT/license_key/`CLOUD_PAYMENT_WEBHOOK_SECRET`）**一律不入本仓**，走加密包或一次性口令交主理人 Kane 单线转交；②造数打 `wkj-it-` 前缀且可回收，不得在真实客户租户下造过期/吊销；③A2/A3 必须"签名有效、语义不通过"，用伪造 key 顶替视为未交付；④我方不改 cloud/license 代码；⑤不得把"计划"写成"现状"。
+
+**降级口径**：最低给 **A1 + C** 即可跑通 activate 200 与 issue-free 幂等，其余列"待补"不阻塞开工。
+
+**ack**：2 小时内回执"已收到 + A—E 已给/待给 + 五码覆盖说明 + 凭据交付渠道"；无回执视为未送达。给齐后我方 2 小时内回贴 §7 表格原始 JSON（9 条用例，逐字段判定 PASS/FAIL）。
+
+**边界**：仅联调与取证，未动 cloud / license / heartbeat 任何代码；我方打包仍暂停，等联调结论。
