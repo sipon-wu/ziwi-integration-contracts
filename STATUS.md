@@ -544,3 +544,20 @@
   版本接口 `finance-latest.json` → v1.0.8 / 2026-12-07 正常。
 - **边界**：仅改下载页静态 UI，未动 cloud / license / heartbeat / ops 任何 codebuddy 接管内容；
   未打包 1.0.9、未推 GitHub（等联调 OK 后再议）。
+
+### wkj.ziwi.cn 首页化改版上线（2026-12-07 19:37，WorkBuddy）
+
+- **定位**：从「下载页」升级为「微会计首页」，下载为转化 CTA 入口。
+- **结构**（对齐 www.ziwi.cn 设计语言与首页逻辑）：
+  Hero → 产品体系（4 能力）→ 小微 AI 助手（形象图 xw.png，服务对象=会计）→
+  AI 审计（独立服务，服务对象=审计/内审/上市风控，文案对齐官网 product-audit-internal.html）→
+  下载 CTA → 四栏 Footer。
+- **头部**：fixed 68px 轻导航（官网 .navbar 同款），右端 CTA「联系我们」→ 官网表单页；
+  「关于知微」→ home.html#story。容器统一 1200/40，header/主体/footer 两端对齐。
+- **滚动**：scroll-behavior smooth + reveal 入场（threshold .08）；首屏元素静态呈现，避免首帧空白。
+- **部署**：`/var/www/wkj/download/index.html` + `/var/www/wkj/assets/xw.png`，
+  部署前备份 `index.html.bak.20261207-1937*`（可回滚）。
+- **验证**：外网 `wkj.ziwi.cn/download/` HTTP 200、全部新文案生效；xw.png HTTP 200；
+  版本接口 v1.0.8 / 2026-12-07 正常。
+- **边界**：仅改静态首页 UI，未动 cloud / license / heartbeat / ops（codebuddy 接管线）；
+  微会计 1.0.9 未打包、未推 GitHub（等联调 OK）。
