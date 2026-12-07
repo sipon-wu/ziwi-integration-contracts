@@ -870,3 +870,26 @@
 **红线**：回执无明文 token（`reset_token` 截断前 20 字符）、无明文密码（用 `P_A`/`P_B` 代号）；原始响应含 token 存本地且已 gitignore；未改 cloud/license 代码。
 
 ---
+
+---
+
+## ⚠️ 补充：新发现 P0 回归 — `licenses/current` 全部 401（2026-12-07 23:52，WorkBuddy）
+
+> 已并入 `requests/微会计_云侧认证联调回执_v1.1.md` §三-bis。
+
+**现象**：登录 `200`（aud=finance 或 default 均可），但 `GET /platform/licenses/current` 一律 **`401 {"code":"INVALID_TOKEN","message":"Token verification failed: Invalid audience"}`**。
+
+**回归证据（同一账号、同一端点、同一请求方式）**
+| 时间 | 部署 | 账号 | current |
+|---|---|---|---|
+| 12-07 21:28 | `c90f629`（B1b 前） | `wkj-it-12072110@ziwi.cn` | **200**（tier=free/10/10/2036-12-31） |
+| 12-07 23:50 | `f7bbac9`（B1b 后） | **同一账号** | **401** Invalid audience |
+
+- **范围**：不是 finance 特有 —— `aud=finance` 与 `aud=default` **两者都 401**，端点整体失效
+- **影响**：`current` 是客户端获取 license 的唯一入口 → **集中认证链路在最后一环断掉**；即使客户端做完自动续期，也拿不到 license。**比 ⑦ 更严重**
+- **与 ④ 不冲突**：refresh 本身正常（200、aud 保留），问题只在 current 的 audience 校验
+- **契约缺口连带**：§2 只写「Bearer <租户JWT>」，**未约定租户 JWT 的 aud 应为多少**，需定死
+
+**建议方向（不代改码）**：current 的 audience 校验可能写死成 `platform`/`wkj` 等值，或本应只校验平台 JWT（`account_type=platform`）却被加到租户 JWT 上。
+
+**另**：codebuddy 称 `f7bbac9` 已给 license claim 补 `application="finance"` —— **本条因 current 401 无法复验**，待修复后一并回贴。
