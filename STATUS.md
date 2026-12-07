@@ -787,3 +787,10 @@
 - **P1-1 限频**：15 分钟窗口、≥5 次失败锁定，DB 原子 upsert（多实例安全），返回 `423 ACCOUNT_LOCKED` 与剩余秒数；成功登录清零。实测连续 5 次 → 第 5 次 423、第 6 次带剩余秒数，其他账号不受影响。
 - **P1-2**：`reset_password_by_email` 加可选 `application`，同邮箱多 namespace 未指定时返回 `409 AMBIGUOUS_EMAIL`；自助重置同步处理。错误码文档见 `contracts/微会计-认证接口补充-B1b与P1.md`。
 - 待办：school/mfg 真实账号回归（需其测试凭据；default 缺省路径已实测兼容）、审计表 90 天清理 cron、审计导出。
+
+## ⏸ school / mfg 业务线搁置备忘（2026-12-07，主理人决定）
+
+- 本轮集中响应**微会计（wkj）**，school / mfg 的 B1 真实账号回归、统一登录兼容验证**暂搁置**，不阻塞 finance 上线。
+- 依据：`application` 缺省 `default` 的等价路径已实测 200 `aud=default`，老客户端（school/mfg）不传 `application` 仍走 default，行为不变。
+- 恢复条件：主理人明确恢复，或 school/mfg 提供测试凭据后按需补回归。
+- 风险登记：若 school/mfg 后续改为显式传 `application`，需重新验证其统一登录与 `/me`；当前无此计划。
