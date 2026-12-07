@@ -530,3 +530,17 @@
 - **验证**：`/var/www` 与 `/etc/nginx` 下已无陈旧 `.bak` 残留；`nginx -t` 通过。回滚：从归档目录 mv 回原位即可。
 - **规范建议（待拍板）**：部署前备份统一落 `/root/ecms_backup/` 与 `/root/nginx_conf_backup/`，站点目录与 nginx 配置目录内不留备份；命名统一 `<对象>_<YYYYMMDD_HHMMSS>`。
 - **规范已固化（2026-12-05）**：用户确认该坑通用，已写入 `runbooks/CVM部署通用规范与坑清单.md` —— 新增 **G10**（就近备份 + 排除只判文件名的组合坑）与 **第七节「备份落点规范」**（落点/命名/巡检双判/清理/落地状态），commit `aca5244` 已推 origin/main。
+
+### wkj.ziwi.cn 下载页 UI 改版上线（2026-12-07 18:52，WorkBuddy）
+
+- **内容**：下载页按 www.ziwi.cn 官网风格改版。色板/字体取自官网 style.css 的 `:root`：
+  `--p1:#495677` / `--a1:#007cc3` / `--a1l:#0099e6` / `--bg:#fafafa` / `--td:#1a1a1a`，
+  Inter + Noto Sans SC（正文）、Noto Serif SC（板块标题）、圆角 12px。
+- **布局**：Hero 左对齐两栏 grid（1.1fr/1fr）+ 主次按钮（`.btn-p`/`.btn-o` 同款）+ 纯 CSS 产品界面示意；
+  新增 01/02/03/04 产品特性板块；保留全部功能 id 与 `/updates/finance-latest.json` 版本接口。
+- **部署**：`/var/www/wkj/download/index.html`（nginx alias `/download/`），部署前备份
+  `index.html.bak.20261207-185250`（可回滚）。
+- **验证**：外网 `https://wkj.ziwi.cn/download/` → HTTP 200、新色值与文案均生效；
+  版本接口 `finance-latest.json` → v1.0.8 / 2026-12-07 正常。
+- **边界**：仅改下载页静态 UI，未动 cloud / license / heartbeat / ops 任何 codebuddy 接管内容；
+  未打包 1.0.9、未推 GitHub（等联调 OK 后再议）。
