@@ -561,3 +561,14 @@
   版本接口 v1.0.8 / 2026-12-07 正常。
 - **边界**：仅改静态首页 UI，未动 cloud / license / heartbeat / ops（codebuddy 接管线）；
   微会计 1.0.9 未打包、未推 GitHub（等联调 OK）。
+
+### wkj 首页路径调整为根路径（2026-12-07 19:40，WorkBuddy）
+
+- **背景**：页面已定位为微会计首页，不应再走 `/download/`。
+- **改动**：nginx `location = /` 从 `302 → /download/` 改为直接服务 `/var/www/wkj/download/index.html`；
+  `/download/` 保留兼容旧链接（仍 200，避免已分享链接失效）。
+  页面内 logo 链接 `/download/` → `/`。
+- **备份**：nginx 配置 `wkj.ziwi.cn.conf.bak.20261207-1940*`（可回滚）。
+- **验证**：外网 `https://wkj.ziwi.cn/` → HTTP 200、无重定向、最终 URL 为根路径；
+  `/assets/xw.png`、`/assets/logo-64.png` 均 200；`/updates/finance-latest.json` v1.0.8 正常。
+- **边界**：仅改静态首页与 nginx 根路径，未动 cloud / license / heartbeat / ops。
