@@ -677,3 +677,5 @@
 **凭据纪律**：凭据由 codebuddy 单线交付，未入仓；回执内 `license_key` payload/签名段已脚本脱敏（仓库 grep 明文长 JWT = 0 处）；原始响应含明文 key，落在 `微会计/docs/license-it/raw/`，**已 .gitignore 排除**。
 
 **边界**：仅取证与回执，未改 cloud / license / heartbeat 任何代码。我方打包仍暂停，等 Kane 拍板。
+
+**归属裁定 · 支付归 cloud 统筹（2026-12-07 21:34，主理人 Kane 拍板）**：**微会计本期不涉及支付。**支付渠道选型、`upgrade` 成功路径、`CLOUD_PAYMENT_WEBHOOK_SECRET` 的持有与轮换、支付渠道与 license 的订单映射（微信回调只带 `out_trade_no`，须在下单时把 `license_id` 绑进订单），**一律由 cloud 统筹**；微会计侧不持有密钥、不排期、不做适配层设计。故联调用例 ⑧（upgrade 正确签名）对我方**关闭**，不再列为待补项；客户端侧无需 `upgrade` 能力（只调 activate / current）。已在回执 `requests/微会计_license联调回执_v1.0.md` §三 同步标注。

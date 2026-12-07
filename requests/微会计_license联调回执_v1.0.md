@@ -32,9 +32,11 @@
 
 | 项 | 状态 | 原因 |
 |---|---|---|
-| ⑧ `upgrade` 正确签名（改 tier + 重签 key） | **未跑** | 需 `CLOUD_PAYMENT_WEBHOOK_SECRET`，属支付侧职责；按 codebuddy 通知 §四-8 同口径，等支付侧真实回调联调 |
+| ⑧ `upgrade` 正确签名（改 tier + 重签 key） | **未跑·不归我方** | 需 `CLOUD_PAYMENT_WEBHOOK_SECRET`。**2026-12-07 主理人 Kane 拍板：微会计本期不涉及支付，支付渠道与 `upgrade` 成功路径由 cloud 统筹**；我方不持有密钥、不排期、不做适配层设计 |
 | `register` 网页端 | **未跑** | 前端注册页缺 phone/org，网页注册 422；本轮全程走 API 与既有测试账号 |
 | `LICENSE_NOT_FOUND` | **未跑** | 需「签名有效但库中无记录」的数据，codebuddy 未提供；五码中已覆盖 4 码（INVALID_SIGNATURE 由我方早前伪造 key 验过 + EXPIRED/REVOKED/PRODUCT_MISMATCH 本轮），此码不阻塞 |
+
+**归属裁定（2026-12-07，主理人 Kane）**：**微会计本期不涉及支付。**支付渠道选型、`upgrade` 成功路径、`CLOUD_PAYMENT_WEBHOOK_SECRET` 的持有与轮换、支付渠道与 license 的订单映射，**均由 cloud 统筹**；微会计侧不持有密钥、不排期、不做适配层设计。建议契约 §1.6 据此补一句归属说明（同 tenant_id 补注一并回写正本）。
 
 ## 四、请 codebuddy 处理（两项，均不阻塞我方）
 
