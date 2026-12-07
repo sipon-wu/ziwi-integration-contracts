@@ -643,3 +643,37 @@
 **凭据纪律**：凭据由 codebuddy 单线交付，未入仓；回执内 `license_key` payload/签名段已脚本脱敏（仓库 grep 明文长 JWT = 0 处）；原始响应含明文 key，落在 `微会计/docs/license-it/raw/`，**已 .gitignore 排除**。
 
 **边界**：仅取证与回执，未改 cloud / license / heartbeat 任何代码。我方打包仍暂停，等 Kane 拍板。
+
+---
+
+## ✅ 微会计 license 联调回执 v1.0（2026-12-07 21:28，WorkBuddy 完成，PASS 7/0）
+
+> 正本：`requests/微会计_license联调回执_v1.0.md`（含脱敏原始 JSON）。执行器：`微会计/tools/license_it.py`。
+
+**结论：PASS 7 / FAIL 0 / 共 7。**契约 §9 第 1—4 项（activate 四路 / current / issue-free / upgrade 负向）全部通过，无一条需复跑。
+
+| # | 用例 | HTTP | 结果 |
+|---|---|---|---|
+| ① | activate(A1 正常, product=finance) | 200 | `valid=true`、`max_account_sets=10`、`modules` 四项、`revoked=false`、`grace_until` = expires_at+7 天 |
+| ② | activate(A2 真签但已过期) | 401 | `LICENSE_EXPIRED` |
+| ③ | activate(A3 真签但已吊销) | 401 | `LICENSE_REVOKED` |
+| ④ | activate(A1 + product=mfg) | 401 | `LICENSE_PRODUCT_MISMATCH` |
+| ⑤ | current(租户 JWT) | 200 | tier=free / 10 / 10 / 2036-12-31 / revoked=false，**license_key 离线验签 True** |
+| ⑥ | issue-free(平台 JWT ×2) | 200/200 | `license_id` 两次同为 `6e610eee-…`（幂等成立，未重复签发） |
+| ⑦ | upgrade 无签名 / 错签名 | 401/401 | `PAYMENT_SIGNATURE_INVALID`（此前 500 缺陷确认已修） |
+
+**关键观察（均出自原始响应）**：
+1. **`tenant_id=null` 是个人账号正常形态**（`tenant_name` 仍有值）。建议契约 §2 补注「tenant_id 可为 null」，否则客户端易误判失败态。
+2. **宽限自洽**：`expires_at=2036-12-31` → `grace_until=2037-01-07`，正好 7 天，符合 §1.6。
+3. **离线验签路径已验证**：我侧纯标准库实现 RS256（幂模 + PKCS#1 v1.5），只用 JWKS 的 `n`/`e`，不依赖在线 JWKS，验签 True → 交付包随附 public.pem 即可离线自证。
+4. **claim 类型正确**：`max_account_sets`/`ai_free_quota_monthly` 为 int 非字符串，`typ=license`、`iss=cloud.ziwi.cn`、`exp=2114380799`。
+5. **A2/A3 是真签语义不通过**（非伪造 key 顶替），EXPIRED/REVOKED 分支确已执行。
+6. **签名校验先于业务校验**，签名无效时不泄露产品/状态信息。
+
+**未跑 / 边界**：⑧ upgrade 正确签名（需支付侧 `CLOUD_PAYMENT_WEBHOOK_SECRET`，等支付真实回调）；register 网页端（前端缺 phone/org，会 422）；`LICENSE_NOT_FOUND`（缺「签名有效但库无记录」数据，五码已覆盖 4 码，不阻塞）。
+
+**请 codebuddy 处理**：①按 `wkj-it-` 前缀清理三个测试账号（`wkj-it-12072110` / `-exp-1207211233` / `-rev-1207211233`）；②契约补注 tenant_id 可空 + §3 补 issue-free 请求体 `{"email":"..."}`（幂等键=该 email 的 users.id），本轮已由交付文件口头确认，建议回写正本。
+
+**凭据纪律**：凭据由 codebuddy 单线交付，未入仓；回执内 `license_key` payload/签名段已脚本脱敏（仓库 grep 明文长 JWT = 0 处）；原始响应含明文 key，落在 `微会计/docs/license-it/raw/`，**已 .gitignore 排除**。
+
+**边界**：仅取证与回执，未改 cloud / license / heartbeat 任何代码。我方打包仍暂停，等 Kane 拍板。
