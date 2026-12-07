@@ -779,3 +779,11 @@
 - 实测（2026-12-07）：存量账号不传 application → 200 `aud=default`；同邮箱在 finance 注册 → 201 新 sub；finance 登录 `aud=finance` 且 sub 不同；refresh 后 `aud` 仍为 finance。
 - 待办：B1b 登录审计表（含 X-Forwarded-For 真实 IP）、P1-1 失败限频（DB 原子 upsert，按多实例）、P1-2 找回错误码文档、school/mfg 统一登录全量回归（需测试凭据）。
 - 已知歧义：`reset_password_by_email` 仍按 email 查 users，隔离后同邮箱多 namespace 会取第一条，需在 P1-2 批内改为按 `(application, email)` 定位。
+
+## ✅ 微会计 B1b + P1-1 + P1-2 已上线（2026-12-07，codebuddy）
+
+- commit `543541d`（ziwi_cloud），已部署；新表 `login_audits` / `login_attempts` 由启动 create_all 自动建。
+- **B1b 登录审计**：`/auth/login`、`/auth/unified-login`、`/platform/login` 成功/失败均落库；IP 取 nginx `X-Forwarded-For` 首段（实测记录真实公网 IP，非容器网关）；查询端点 `GET /platform/login-audits`（super_admin/operator/devops）。
+- **P1-1 限频**：15 分钟窗口、≥5 次失败锁定，DB 原子 upsert（多实例安全），返回 `423 ACCOUNT_LOCKED` 与剩余秒数；成功登录清零。实测连续 5 次 → 第 5 次 423、第 6 次带剩余秒数，其他账号不受影响。
+- **P1-2**：`reset_password_by_email` 加可选 `application`，同邮箱多 namespace 未指定时返回 `409 AMBIGUOUS_EMAIL`；自助重置同步处理。错误码文档见 `contracts/微会计-认证接口补充-B1b与P1.md`。
+- 待办：school/mfg 真实账号回归（需其测试凭据；default 缺省路径已实测兼容）、审计表 90 天清理 cron、审计导出。
