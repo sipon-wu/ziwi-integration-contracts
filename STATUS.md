@@ -739,3 +739,34 @@
 **边界**：仅方案与申请，未改 cloud/license 任何代码，未开工任何实现。我方打包仍暂停。
 
 **集中认证方案 · 三条已拍板（2026-12-07 21:45，Kane）**：①**cloud 不可达可离线登录**（宽限 7 天内可登录且可写，超期只读不锁账本）②**不保留本地账号双模式**，一刀切 cloud 账号（存量=无，无迁移）③**注册在客户端内直连 `/auth/register`**，网页注册仅备用（顺带规避 phone/org 422）。方案 §14 已改为「已拍板」，`v1.0` 定稿，可据此受理。连带：本地 `users` 降级为「已绑定设备的凭据缓存 + scrypt 校验材料」，不再作为独立账号源。
+
+---
+
+## 🚀 微会计 v1.0.9 已发布上线（2026-12-07 21:53，WorkBuddy）
+
+> 打包门禁：UI E2E 全过 ✅ + license 联调 7/7 ✅ → 主理人 Kane 拍板「不影响后续就先打一版并置放下载链接」。
+
+**产物与校验**
+- 安装包：`微会计-1.0.9-setup.exe`，**84,676,915 bytes**，md5 `298ce9e08a25c2a9ce9cb5cd2f1b1d21`（本地与 CVM 双端 md5 一致）
+- 包内内核：`resources/daemon/wei-accounting-daemon.exe` md5 `d1b02ddc44400bd3a8867eca524b4416`，与 `app/resources/` 一致（2026-12-07 16:34 编译，晚于最新源码 16:33）
+- 前端渲染包 rehash：`index-BOYoc4JV.js` / `index-DLbsshz1.css`（非缓存命中，确为重建）
+
+**上线位置**
+- 安装包：`https://wkj.ziwi.cn/downloads/weikuaiji-1.0.9-setup.exe`（外网 HEAD 200 / Content-Length 一致 / PE 头 `4D5A` 校验通过）
+- 版本源：`https://wkj.ziwi.cn/updates/finance-latest.json` → `version=1.0.9`（旧文件已备份 `finance-latest.json.bak-20261207-2151`）
+- 首页下载按钮：`#dl` 由版本源动态填充 `download_url`，JS 未加载时默认 `href="#"`（降级安全，不会误导下载旧包）
+- 客户端「检查更新」：`UPDATE_FEED_URL` 指向同一版本源 → 1.0.8 用户可发现 1.0.9
+- ops 看板：已手动重跑 `gen_wkj_ops.py` 校正（首次 cron 生成时文件尚在传输，size 记为 68,152,320），现 `current_version=1.0.9`、`size=84676915`
+
+**本版内容**（1.0.8 之后）
+1. 资金 / 发票 / 资产三模块转真实记账：单据落 SQLite 并自动生成凭证（收付款单、进销项发票价税分离、固定资产卡片 + 直线法折旧）
+2. 发票 CSV 批量导入、红冲；资产处置 / 原值调整 / 使用月数变更；项目回款汇总
+3. 操作日志（oplog）落库 + 诊断包导出/上传，反馈面板一键上传（不含账务数据）
+4. 电商 DEMO 改为云端按需加载；14 套种子再生（含 oplog 表）
+5. 修复 7 项：首次启动崩溃（openUrl 重复注册）、建账后新建按钮误禁用、单据列表空白（scoped 前缀误杀 UUID）、金额/税额输入崩溃（number 被当 string）、小规模纳税人发票凭证失败、纳税人身份时序、权限快照只读
+
+**未包含（明确边界）**
+- license 客户端接入（activate / current / RS256 验签 / 离线宽限）**尚未实现**，本版与 cloud 无任何网络交互；集中认证改造亦未开工
+- 支付 / `upgrade` 归 cloud 统筹，不涉及
+
+**归档**：1.0.8 安装包已移入 `app/release/archive/`；CVM 保留 1.0.6/1.0.7/1.0.8/1.0.9 供历史回滚
