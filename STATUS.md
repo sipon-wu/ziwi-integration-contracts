@@ -868,3 +868,26 @@
 **⑤ / ⑧ 仍 BLOCKED**：1.0.9 客户端零 cloud 接入，无被测对象（无登录页改造、无 license 入库、无自动续期、无离线宽限状态机）。
 
 **红线**：回执无明文 token（`reset_token` 截断前 20 字符）、无明文密码（用 `P_A`/`P_B` 代号）；原始响应含 token 存本地且已 gitignore；未改 cloud/license 代码。
+
+---
+
+## ✅ 微会计 · 云侧认证 ⑦ 复验回执 v1.1（2026-12-07 23:45，WorkBuddy）— **PASS 6 / FAIL 0 / BLOCKED 2**
+
+> 正本：`requests/微会计_云侧认证联调回执_v1.1.md`。针对 `ziwi_cloud @ f7bbac9`（邮件通道修复）复验。
+
+**⑦ 已由 FAIL 转 PASS，且是真闭环**（真实可收信邮箱 `390010838@qq.com`，真实收到 6 位码）：
+- 注册 `201` → 发码 `200 {ok,cooldown_seconds:60}` → 校验 `200` 得 `reset_token` → 重置 `200 {ok}` → **新密码登录 `200`，aud=finance、sub 与注册同一**
+- 三条附加语义均过：**旧密码登录 401**（密码真换了）、**验证码复用 404 CODE_NOT_FOUND**（一次性成立）、**发信失败也计数 500→429→429**
+- 防枚举 `200 {ok:true}` 不发信 ✅；错误码已改 `MAIL_SEND_FAILED` ✅；`KeyError: 'builtins.tuple'` 崩溃消失 ✅
+
+**新发现 1 项安全缺陷（P1，不阻塞 ⑦ 判定）**：**`reset_token` 可重放**
+- 契约 §3 明确「5 分钟有效、**一次性**（验证码校验成功即作废）」，实测同一 token 第二次调 `/password/reset` **仍 200 `{ok:true}`**
+- 决定性取证：首次重置密码 `P_A` 登录 **401**，重放后设定的 `P_B` 登录 **200** → **重放确实改写了密码**，5 分钟窗口内可无限次改密
+- 风险：token 一旦泄漏（日志/共享终端/中间人），持有者可反复把真实用户踢出且无感知
+- 建议：`reset_token` 落 jti/nonce 并原子消费（`used_at` 或 Redis `DEL`），修后我方补"重放应 401/409"回归
+
+**契约缺口 2 处（均需补请求体）**：`/password/reset` **必须带 `account`**（只传 reset_token+new_password → 422）；`/verification-code/verify` 需 `{account, code, purpose}`。建议把"一次性"写成可测断言——当前是"文档承诺 ≠ 实现"。
+
+**⑤ / ⑧ 仍 BLOCKED**：1.0.9 客户端零 cloud 接入，无被测对象（无登录页改造、无 license 入库、无自动续期、无离线宽限状态机）。
+
+**红线**：回执无明文 token（`reset_token` 截断前 20 字符）、无明文密码（用 `P_A`/`P_B` 代号）；原始响应含 token 存本地且已 gitignore；未改 cloud/license 代码。
