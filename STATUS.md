@@ -794,3 +794,37 @@
 - 依据：`application` 缺省 `default` 的等价路径已实测 200 `aud=default`，老客户端（school/mfg）不传 `application` 仍走 default，行为不变。
 - 恢复条件：主理人明确恢复，或 school/mfg 提供测试凭据后按需补回归。
 - 风险登记：若 school/mfg 后续改为显式传 `application`，需重新验证其统一登录与 `/me`；当前无此计划。
+
+---
+
+## 📨 微会计 · 云侧认证联调回执 v1.0（2026-12-07 23:25，WorkBuddy 完成）— **PASS 5 / FAIL 1 / BLOCKED 2**
+
+> 正本：`requests/微会计_云侧认证联调回执_v1.0.md`。执行器：`微会计/tools/auth_it.py`；原始响应 40 份在 `微会计/docs/auth-it/raw/`（已 gitignore）。
+
+**已过 5 条（均为原始响应逐字段核对，另做独立复核绕开脚本判定）**
+- ① finance 注册 `201`，`data.license` 11 字段齐备，`license_key` 三段 1288 字符、kid=`key_v1`、**离线验签 True**
+- ② finance 登录 `200`，`aud=finance`/`application=finance`/`exp-iat=1800s`
+- ③ 同邮箱 default 登录 `200`，`aud=default`，**sub 与 finance 不同**（`5052c1cd…` vs `b106838b…`）→ 隔离生效
+- ④ refresh `200`，新 access `aud=finance`，**refresh 真轮换**，新 refresh 的 `application` 未丢
+- ⑥ 连续错误密码 1→6 次 `[401,401,401,401,423,423]`，**第 5 次即 423**；附加验证：锁定窗口内其他账号登录仍 `200`
+- 附：`channel=sms` → `501 CHANNEL_NOT_ENABLED`，与契约一致
+
+**FAIL 1 条（P0，需 codebuddy 修）：邮件验证码通道整体不可用**
+`POST /auth/verification-code/send {"account":…,"channel":"email","purpose":"reset"}` → **`500 {"code":"MAIL_NOT_CONFIGURED","message":"发信失败: KeyError: 'builtins.tuple'"}`**
+- **稳定复现**：连发 10 次全 500；**从未走到限频**（第 2 次未 429）
+- 影响面已最小探测：`channel=email` × {已存在账号, 不存在账号} × {reset, register, login} **全部 500**；`channel=sms` 正常 501
+- 故 ⑦「找回三步」判 FAIL；`KeyError` 属代码级异常，`MAIL_NOT_CONFIGURED` 错误码**具误导性**（会把人引向配置排查）
+- 后果：**找回密码 send→verify→reset 全链路对用户不可用**，属上线阻塞级
+- 与"B2 SMTP 自发自收成功"不互证：自测很可能走另一条发信路径
+
+**BLOCKED 2 条（不假装通过）**
+- ⑤ 8 小时自动续期 / ⑧ 断网 1/6/8 天：**微会计 1.0.9 未接入任何云端认证**（无登录页改造、无 license 入库、无自动续期、无离线宽限状态机）→ 无被测对象。`license.rs` 有 grace/只读骨架但 RS256 与 activate 尚未接线。待接入后再回贴。
+- ⑦ 的 verify/reset 段另需**可读测试邮箱**（Agent Mail 未开通）或测试固定验证码通道。
+
+**契约缺口（导致用例无法构造）**
+- §3 未给请求体：实测 `{account, channel∈{email,sms}, purpose∈{register,reset,login}}`；字段是 **`account` 不是 `email`**，`purpose` 传 `reset_password` 会 422
+- 未列的返回码：`500 MAIL_NOT_CONFIGURED`、`422`（缺 `account` / 枚举不符）
+
+**其他观察（非缺陷）**：`license_key` claim 的 `aud/sub/application` 均为 null，仅靠 `products=['finance']` 约束 → 建议隔离后补 `application`；同邮箱跨 namespace 可各注册一账号、各发一份免费 license（符合唯一键设计，是否为预期请明示）。
+
+**红线遵守**：未改 cloud/license 代码；未上传任何账套或业务数据；测试账号 `wkj-it-` 前缀可回收；回执 grep 明文长 JWT = 0；原始响应含 token 已 gitignore。
