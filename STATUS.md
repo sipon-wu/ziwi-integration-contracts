@@ -770,3 +770,12 @@
 - 支付 / `upgrade` 归 cloud 统筹，不涉及
 
 **归档**：1.0.8 安装包已移入 `app/release/archive/`；CVM 保留 1.0.6/1.0.7/1.0.8/1.0.9 供历史回滚
+
+## ✅ 微会计集中认证 B1a 已上线（2026-12-07，codebuddy）
+
+- commit `2c3045e`（ziwi_cloud），已部署 cloud.ziwi.cn；DDL 幂等执行无报错，容器正常启动。
+- `users` 加 `application`（默认 `default`），唯一键由 `email` 改为 `(application, lower(email))`；部署前实测 7 个存量账号无 `lower(email)` 重复，自动迁 `default`。
+- 登录 / 注册 / 统一登录接受 `application`；JWT 加 `aud` 与 `application` claim；refresh_token 携带 application，**续期后 aud 保留**（方案 §7.3 未覆盖的坑已解）。
+- 实测（2026-12-07）：存量账号不传 application → 200 `aud=default`；同邮箱在 finance 注册 → 201 新 sub；finance 登录 `aud=finance` 且 sub 不同；refresh 后 `aud` 仍为 finance。
+- 待办：B1b 登录审计表（含 X-Forwarded-For 真实 IP）、P1-1 失败限频（DB 原子 upsert，按多实例）、P1-2 找回错误码文档、school/mfg 统一登录全量回归（需测试凭据）。
+- 已知歧义：`reset_password_by_email` 仍按 email 查 users，隔离后同邮箱多 namespace 会取第一条，需在 P1-2 批内改为按 `(application, email)` 定位。
