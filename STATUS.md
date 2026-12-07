@@ -681,3 +681,31 @@
 **归属裁定 · 支付归 cloud 统筹（2026-12-07 21:34，主理人 Kane 拍板）**：**微会计本期不涉及支付。**支付渠道选型、`upgrade` 成功路径、`CLOUD_PAYMENT_WEBHOOK_SECRET` 的持有与轮换、支付渠道与 license 的订单映射（微信回调只带 `out_trade_no`，须在下单时把 `license_id` 绑进订单），**一律由 cloud 统筹**；微会计侧不持有密钥、不排期、不做适配层设计。故联调用例 ⑧（upgrade 正确签名）对我方**关闭**，不再列为待补项；客户端侧无需 `upgrade` 能力（只调 activate / current）。已在回执 `requests/微会计_license联调回执_v1.0.md` §三 同步标注。
 
 **归属裁定 · 支付归 cloud 统筹（2026-12-07 21:34，主理人 Kane 拍板）**：**微会计本期不涉及支付。**支付渠道选型、`upgrade` 成功路径、`CLOUD_PAYMENT_WEBHOOK_SECRET` 的持有与轮换、支付渠道与 license 的订单映射（微信回调只带 `out_trade_no`，须在下单时把 `license_id` 绑进订单），**一律由 cloud 统筹**；微会计侧不持有密钥、不排期、不做适配层设计。故联调用例 ⑧（upgrade 正确签名）对我方**关闭**，不再列为待补项；客户端侧无需 `upgrade` 能力（只调 activate / current）。已在回执 `requests/微会计_license联调回执_v1.0.md` §三 同步标注。
+
+---
+
+## 📨 微会计集中认证（cloud IdP）策略方案 + 申请清单 v1.0（2026-12-07，WorkBuddy → codebuddy，待受理）
+
+> 正本：`requests/微会计_集中认证策略方案_v1.0.md`（§10 申请清单自包含，接收方只看该节即可受理）。
+
+**方向**：微会计以 cloud 为唯一身份源（注册/登录/续期/找回密码），与 license 绑定；**offscreen 前置结论是"现在切成本最低"——存量用户=无，一旦有真实客户用本地账号，再切要迁数据**。
+
+**两处既有认知修正（本轮实测，重要）**：
+1. **`refresh` 接口是通的**：`POST /auth/refresh {refresh_token}` → 200，返回新 access + **新 refresh（轮换）**。所以"30 分钟无自动续期"**不是云侧缺端点，是客户端没做续期** → 我方自己可解，不必等 cloud。
+2. **租户 JWT 无 `aud`、无 `application` claim**（实测 claims 仅 `account_type/email/env/exp/iat/products/roles/sub/tenant_id`）→ **B1 原生隔离确未落地**，是本方案上线硬前提。
+
+**核心矛盾与解法**：契约红线「不得强制单机版联网」vs 集中认证必须联网 → **离线优先三层**：首次联网绑定 / 日常本地校验不依赖网络 / 断网宽限 7 天可写、超期只读不锁账本（复用 `license.rs` 现有状态机，不新建第二套）。
+
+**身份与权限边界（防做歪）**：cloud 管"你是谁"+license 管"能进哪个产品"；**角色权限（owner/会计/出纳/主管/只读）留本地，不进 cloud**，多用户协作仍由本地 memberships 管。
+
+**对 cloud 的申请**：P0-1 `login` 支持 `application`（缺省 default 兼容存量）+ 唯一键改 `(application, lower(email))` + JWT 加 `aud`；P0-2 `refresh` 契约明文（有效期/旧 token 是否即失效/重放检测/并发刷新）；**P0-3 登录审计表（建议由 P2 提到 P0）**，字段 `user_id/application/email/result/fail_reason/ip/user_agent/session_id/created_at`，只读查询或导出（数据归我方 ops，沿用 C 归属裁定）；P1 失败锁定、找回密码错误码、phone 口径；P2 多端并发策略、注销删除。
+
+**我方现状（已核实，非计划）**：认证纯本地（`auth.ts` scrypt，417 行）；**全仓零 cloud 调用**（grep `cloud.ziwi.cn|auth/login|access_token` = 0）；`UserMeta` 已预留 `cloud_user_id/phone/org/openid`（恒 null）；license 客户端骨架已有（IPC `license:activate` → daemon `license_activate`，含 grace/只读/时钟回拨状态机），**但 RS256 验签未实现**。
+
+**排期切分**：RS256 验签 + activate + 离线宽限/续期 → **我方现在就能开工，不依赖 cloud**；登录 UI 改造与真联调 → 等 B1。
+
+**风险**：R1 断网不可做账（财务软件不可接受）、R2 token 到期踢人丢草稿、R3 客户误以为"账号=多端同步"（账套在本地 SQLite）、R4 邮箱撞号、R5 财务数据外泄顾虑、R6 refresh 轮换写盘失败。
+
+**待 Kane 拍板（3 条）**：①cloud 不可达能否本地登录（建议宽限期内可写）②是否保留本地账号双模式（建议不保留，一刀切）③注册放客户端内还是只跳网页（建议客户端内）。
+
+**边界**：仅方案与申请，未改 cloud/license 任何代码，未开工任何实现。我方打包仍暂停。
